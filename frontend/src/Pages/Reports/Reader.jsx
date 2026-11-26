@@ -51,11 +51,12 @@ function Reader() {
   }, []);
 
   const getTotalScore = (type) => {
-    if (!GetSingleForms) return 0;
+    const sectionData = GetSingleForms?.[type];
+    if (!sectionData || typeof sectionData !== "object") return 0;
 
     // Count "Yes", "Sometimes", and "No" as 1
     const validValues = ["Yes", "Sometimes", "No"];
-    const scores = Object.values(GetSingleForms[type]).reduce((sum, value) => {
+    const scores = Object.values(sectionData).reduce((sum, value) => {
       return sum + (validValues.includes(value) ? 1 : 0); // Add 1 if value matches
     }, 0);
 
@@ -63,9 +64,10 @@ function Reader() {
   };
 
   const getSelfAssemnetScrore = (type) => {
-    if (!GetSingleForms) return 0;
+    const sectionData = GetSingleForms?.[type];
+    if (!sectionData || typeof sectionData !== "object") return 0;
     const validValues = { Yes: 1, Sometimes: 0.5 };
-    const scores = Object.values(GetSingleForms[type]).reduce((sum, value) => {
+    const scores = Object.values(sectionData).reduce((sum, value) => {
       return sum + (validValues[value] || 0); // Add score if value matches, otherwise add 0
     }, 0);
     return scores;
@@ -184,22 +186,22 @@ function Reader() {
                     );
                   }
                   // Default behavior for other rows
+                  const teacherVal = GetSingleForms?.teacherForm?.[text];
                   return (
                     <p className="mb-0">
                       <Tag
                         color={
-                          GetSingleForms?.teacherForm[text] === "Yes"
+                          teacherVal === "Yes"
                             ? "green"
-                            : GetSingleForms?.teacherForm[text] === "No"
+                            : teacherVal === "No"
                               ? "red"
-                              : GetSingleForms?.teacherForm[text] ===
-                                  "Sometimes"
+                              : teacherVal === "Sometimes"
                                 ? "orange"
                                 : ""
                         }
                         className="mb-0"
                       >
-                        {GetSingleForms?.teacherForm[text]}
+                        {teacherVal || "—"}
                       </Tag>
                     </p>
                   );
@@ -225,22 +227,22 @@ function Reader() {
                   }
 
                   // Default behavior for other rows
+                  const observerVal = GetSingleForms?.observerForm?.[text];
                   return (
                     <p className="mb-0">
                       <Tag
                         color={
-                          GetSingleForms?.observerForm[text] === "Yes"
+                          observerVal === "Yes"
                             ? "green"
-                            : GetSingleForms?.observerForm[text] === "No"
+                            : observerVal === "No"
                               ? "red"
-                              : GetSingleForms?.observerForm[text] ===
-                                  "Sometimes"
+                              : observerVal === "Sometimes"
                                 ? "orange"
                                 : ""
                         }
                         className="mb-0"
                       >
-                        {GetSingleForms?.observerForm[text]}
+                        {observerVal || "—"}
                       </Tag>
                     </p>
                   );

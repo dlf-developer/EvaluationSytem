@@ -45,6 +45,7 @@ function FortnightlyMonitorEdit({ flag }) {
   const ObserverList = useSelector((state) => state.user.GetObserverLists);
   const [totalCount, setTotalCount] = useState(0);
   const [selfAssessCount, setSelfAssessCount] = useState();
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const yesNoNAOptions = ["Yes", "No", "Sometimes", "N/A"];
   const flagType = flag || "Teacher";
@@ -69,7 +70,7 @@ function FortnightlyMonitorEdit({ flag }) {
         message.error("Error fetching form details.");
         setIsLoading(false);
       });
-  }, [Id, navigate, !ObserverID]);
+  }, [Id, dispatch, form]);
 
   const type = "teacherForm";
   useEffect(() => {
@@ -88,20 +89,35 @@ function FortnightlyMonitorEdit({ flag }) {
   }, [formDetails, type]);
 
   const onFinish = async (value) => {
+    if (isSubmitting) return;
+    const { selfEvaluationScore, ...cleanedTeacherValues } = value || {};
     const payload = {
       id: Id,
       data: {
         teacherForm: {
-          ...value,
+          ...cleanedTeacherValues,
           OutOf: totalCount,
           totalScore: selfAssessmentScore,
         },
       },
     };
-    const response = await dispatch(EditUpdate(payload));
-    if (response.payload.success) {
-      message.success(response.payload.message);
-      navigate("/fortnightly-monitor");
+    setIsSubmitting(true);
+    try {
+      const response = await dispatch(EditUpdate(payload));
+      if (response?.payload?.success) {
+        message.success(response.payload.message || "Evaluation updated successfully!");
+        navigate(`/fortnightly-monitor/report/${Id}`);
+      } else {
+        message.error(
+          response?.payload?.message ||
+            response?.error?.message ||
+            "Failed to update evaluation."
+        );
+        setIsSubmitting(false);
+      }
+    } catch (err) {
+      message.error(err?.message || "Failed to update evaluation.");
+      setIsSubmitting(false);
     }
   };
 
@@ -368,9 +384,11 @@ function FortnightlyMonitorEdit({ flag }) {
                 type="primary"
                 htmlType="submit"
                 size="large"
+                loading={isSubmitting}
+                disabled={isSubmitting}
                 className="submit-button"
               >
-                Update Evaluation
+                {isSubmitting ? "Updating..." : "Update Evaluation"}
               </Button>
             </div>
           </Form>

@@ -1,5 +1,5 @@
 import React, { forwardRef, useEffect, useRef, useState } from "react";
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, Check, Minus } from "lucide-react";
 import { Select, Option } from "./Select";
 
 export { Select, Option };
@@ -287,23 +287,146 @@ export const Switch = forwardRef(
 );
 
 export const Checkbox = forwardRef(
-  ({ checked, onChange, children, disabled = false, error: _error, className = "", ...props }, ref) => {
+  (
+    {
+      checked,
+      defaultChecked,
+      indeterminate = false,
+      onChange,
+      children,
+      label,
+      disabled = false,
+      size = "middle",
+      error: _error,
+      className = "",
+      ...props
+    },
+    ref
+  ) => {
+    const innerRef = useRef(null);
+
+    const setMergedRef = (el) => {
+      innerRef.current = el;
+      if (typeof ref === "function") ref(el);
+      else if (ref) ref.current = el;
+    };
+
+    useEffect(() => {
+      if (innerRef.current) {
+        innerRef.current.indeterminate = Boolean(indeterminate);
+      }
+    }, [indeterminate]);
+
+    const isChecked = Boolean(checked);
+
+    const sizeStyles = {
+      small: {
+        box: "w-3.5 h-3.5 rounded",
+        icon: "w-2.5 h-2.5 stroke-[3]",
+        text: "text-xs",
+      },
+      middle: {
+        box: "w-4 h-4 rounded-md",
+        icon: "w-3 h-3 stroke-[3]",
+        text: "text-sm",
+      },
+      large: {
+        box: "w-5 h-5 rounded-md",
+        icon: "w-3.5 h-3.5 stroke-[3]",
+        text: "text-base",
+      },
+    };
+
+    const currentSize = sizeStyles[size] || sizeStyles.middle;
+    const content = children || label;
+
     return (
-      <label className={`inline-flex items-center gap-2 cursor-pointer ${disabled ? "opacity-50 cursor-not-allowed" : ""} ${className}`}>
-        <input
-          ref={ref}
-          type="checkbox"
-          checked={checked}
-          disabled={disabled}
-          onChange={(e) => onChange?.(e)}
-          className="h-4 w-4 rounded border-gray-300 text-brand-800 focus:ring-brand-500"
-          {...props}
-        />
-        {children && <span className="text-sm text-gray-700">{children}</span>}
+      <label
+        className={`inline-flex items-center gap-2 select-none transition-opacity ${
+          disabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer group"
+        } ${className}`}
+      >
+        <span className="relative inline-flex items-center justify-center shrink-0">
+          <input
+            ref={setMergedRef}
+            type="checkbox"
+            checked={checked}
+            defaultChecked={defaultChecked}
+            disabled={disabled}
+            onChange={(e) => onChange?.(e)}
+            className="sr-only peer"
+            {...props}
+          />
+          <span
+            className={`${currentSize.box} flex items-center justify-center border transition-all duration-150 ease-out shadow-2xs peer-focus-visible:ring-2 peer-focus-visible:ring-[#1a4d2e]/30 peer-focus-visible:ring-offset-1 ${
+              isChecked || indeterminate
+                ? "bg-[#1a4d2e] border-[#1a4d2e] text-white"
+                : "bg-white border-stone-300 group-hover:border-[#1a4d2e]"
+            }`}
+          >
+            {indeterminate ? (
+              <Minus className={currentSize.icon} />
+            ) : isChecked ? (
+              <Check className={currentSize.icon} />
+            ) : null}
+          </span>
+        </span>
+        {content && (
+          <span
+            className={`${currentSize.text} font-medium text-stone-700 transition-colors ${
+              !disabled ? "group-hover:text-stone-900" : ""
+            }`}
+          >
+            {content}
+          </span>
+        )}
       </label>
     );
   }
 );
+
+Checkbox.displayName = "CustomCheckbox";
+
+Checkbox.Group = ({
+  options = [],
+  value = [],
+  onChange,
+  disabled = false,
+  className = "flex flex-wrap items-center gap-4",
+  size = "middle",
+}) => {
+  const currentValues = Array.isArray(value) ? value : [];
+
+  const handleToggle = (optValue, isChecked) => {
+    const next = isChecked
+      ? [...currentValues, optValue]
+      : currentValues.filter((v) => v !== optValue);
+    onChange?.(next);
+  };
+
+  return (
+    <div className={className}>
+      {options.map((opt) => {
+        const val = typeof opt === "object" ? opt.value : opt;
+        const lbl = typeof opt === "object" ? opt.label : opt;
+        const optDisabled = disabled || (typeof opt === "object" && opt.disabled);
+        const checked = currentValues.includes(val);
+
+        return (
+          <Checkbox
+            key={String(val)}
+            checked={checked}
+            disabled={optDisabled}
+            size={size}
+            onChange={(e) => handleToggle(val, e.target.checked)}
+          >
+            {lbl}
+          </Checkbox>
+        );
+      })}
+    </div>
+  );
+};
 
 export const Radio = forwardRef(
   ({ value, checked, onChange, children, disabled = false, error: _error, className = "", ...props }, ref) => {

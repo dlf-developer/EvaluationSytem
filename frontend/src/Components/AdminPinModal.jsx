@@ -3,10 +3,25 @@ import { Lock, ShieldAlert, KeyRound, X, CheckCircle2 } from "lucide-react";
 import { setAdminFeaturesUnlocked, verifyPinMatch } from "../Utils/adminUnlock";
 import { verifyAdminPinApi } from "../redux/permissionsApi";
 
-export default function AdminPinModal({ isOpen, onClose, onSuccess, title = "Admin Verification Required" }) {
+export default function AdminPinModal({
+  isOpen,
+  onClose,
+  onSuccess,
+  title = "Admin Verification Required",
+  subtitle = "Protected administrative action",
+  description = "Please enter your administrative PIN to access and manage system roles, tab availability, and document editing/deletion permissions.",
+  submitText = "Unlock Settings",
+}) {
   const [pin, setPin] = useState("");
   const [error, setError] = useState("");
   const [isVerifying, setIsVerifying] = useState(false);
+
+  const handleClose = () => {
+    setPin("");
+    setError("");
+    setIsVerifying(false);
+    onClose?.();
+  };
 
   if (!isOpen) return null;
 
@@ -25,8 +40,9 @@ export default function AdminPinModal({ isOpen, onClose, onSuccess, title = "Adm
       if (verifyPinMatch(pin)) {
         setAdminFeaturesUnlocked(true);
         setIsVerifying(false);
+        setPin("");
         onSuccess?.();
-        onClose();
+        onClose?.();
         return;
       }
 
@@ -35,8 +51,9 @@ export default function AdminPinModal({ isOpen, onClose, onSuccess, title = "Adm
       if (res?.verified || res?.success) {
         setAdminFeaturesUnlocked(true);
         setIsVerifying(false);
+        setPin("");
         onSuccess?.();
-        onClose();
+        onClose?.();
       } else {
         setError("Invalid PIN. Access restricted.");
         setIsVerifying(false);
@@ -46,8 +63,9 @@ export default function AdminPinModal({ isOpen, onClose, onSuccess, title = "Adm
       if (verifyPinMatch(pin)) {
         setAdminFeaturesUnlocked(true);
         setIsVerifying(false);
+        setPin("");
         onSuccess?.();
-        onClose();
+        onClose?.();
       } else {
         setError("Invalid PIN. Please try again.");
         setIsVerifying(false);
@@ -73,15 +91,15 @@ export default function AdminPinModal({ isOpen, onClose, onSuccess, title = "Adm
                 {title}
               </h3>
               <p className="text-[11px] text-[#5C5852] mt-0.5">
-                Protected administrative settings
+                {subtitle}
               </p>
             </div>
           </div>
 
           <button
             type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-stone-400 hover:text-stone-600 hover:bg-stone-200/60 transition"
+            onClick={handleClose}
+            className="p-1.5 rounded-lg text-stone-400 hover:text-stone-600 hover:bg-stone-200/60 transition cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -90,7 +108,7 @@ export default function AdminPinModal({ isOpen, onClose, onSuccess, title = "Adm
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           <p className="text-xs text-stone-600 leading-relaxed">
-            Please enter your administrative PIN to access and manage system roles, tab availability, and document editing/deletion permissions.
+            {description}
           </p>
 
           <div>
@@ -122,22 +140,22 @@ export default function AdminPinModal({ isOpen, onClose, onSuccess, title = "Adm
           <div className="pt-2 flex items-center justify-end gap-2.5">
             <button
               type="button"
-              onClick={onClose}
-              className="px-4 py-2 rounded-xl text-xs font-semibold text-stone-600 hover:bg-stone-100 transition"
+              onClick={handleClose}
+              className="px-4 py-2 rounded-xl text-xs font-semibold text-stone-600 hover:bg-stone-100 transition cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isVerifying}
-              className="px-5 py-2 rounded-xl text-xs font-bold bg-[#4A6741] text-white hover:bg-[#2D3E27] transition shadow-xs flex items-center gap-1.5 disabled:opacity-60"
+              className="px-5 py-2 rounded-xl text-xs font-bold bg-[#4A6741] text-white hover:bg-[#2D3E27] active:scale-98 transition shadow-xs flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
             >
               {isVerifying ? (
                 <span>Verifying...</span>
               ) : (
                 <>
                   <Lock className="w-3.5 h-3.5" />
-                  <span>Unlock Settings</span>
+                  <span>{submitText}</span>
                 </>
               )}
             </button>

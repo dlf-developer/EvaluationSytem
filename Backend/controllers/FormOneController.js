@@ -242,7 +242,7 @@ exports.FormInitiation = async (req, res) => {
 
       const notification = new Notification({
         title: "You are invited to fill the Fortnightly Monitor Form",
-        route: `fortnightly-monitor/create/${savedForm._id}`,
+        route: `/fortnightly-monitor/create/${savedForm._id}`,
         reciverId: coordinator._id,
         date: new Date(),
         status: "unSeen",
@@ -330,7 +330,7 @@ exports.FormInitiation = async (req, res) => {
 
             const notification = new Notification({
               title: "You are invited to fill the Fortnightly Monitor Form",
-              route: `fortnightly-monitor/create/${savedForm._id}`,
+              route: `/fortnightly-monitor/create/${savedForm._id}`,
               reciverId: teacher._id,
               date: new Date(),
               status: "unSeen",
@@ -640,7 +640,10 @@ exports.getuserForm = async (req, res) => {
   }
   try {
     const baseCondition = {
-      $or: [{ userId }, { teacherID: userId }],
+      $or: [
+        { teacherID: userId },
+        { userId, isObserverInitiation: { $ne: true } },
+      ],
     };
     const result = await buildFormOneQueryAndPaginate(req, baseCondition);
     res.status(200).json({ success: true, Combined: result.data, ...result });
@@ -823,36 +826,57 @@ exports.FormFill = async (req, res) => {
     const recipientName =
       updatedForm?.userId?.name || updatedForm?.userId?.name;
 
-    if (updatedForm?.isCoordinatorComplete) {
-      const route = `fortnightly-monitor/create/${updatedForm?._id}`;
-      const emailData = formCompletedEmail({
-        recipientName: updatedForm?.teacherID?.name || updatedForm?.userId?.name,
-        completorName: updatedForm?.coordinatorID?.name || updatedForm?.userId?.name,
-        formTitle: "Fortnightly Monitor",
-        formRoute: route,
-        role: "Observer",
-      });
-      await sendEmail(updatedForm?.teacherID?.email || updatedForm?.userId?.email, emailData.subject, emailData.html);
+    if (isCoordinatorComplete && updatedForm?.isCoordinatorComplete) {
+      const route = `/fortnightly-monitor/report/${updatedForm?._id}`;
+      const targetEmail = updatedForm?.teacherID?.email || updatedForm?.userId?.email;
+      if (targetEmail) {
+        try {
+          const emailData = formCompletedEmail({
+            recipientName: updatedForm?.teacherID?.name || updatedForm?.userId?.name,
+            completorName: updatedForm?.coordinatorID?.name || updatedForm?.userId?.name,
+            formTitle: "Fortnightly Monitor",
+            formRoute: route,
+            role: "Observer",
+          });
+          await sendEmail(targetEmail, emailData.subject, emailData.html);
+        } catch (emailErr) {
+          console.error("Email send error (observer completion):", emailErr);
+        }
+      }
     }
 
-    if (updatedForm?.isTeacherComplete) {
-      const route = `fortnightly-monitor/create/${updatedForm?._id}`;
+    if (isTeacherComplete && updatedForm?.isTeacherComplete) {
+      const route = `/fortnightly-monitor/create/${updatedForm?._id}`;
+      const teacherDisplayName =
+        updatedForm?.teacherID?.name || updatedForm?.userId?.name || "Teacher";
+      const observerReceiverId =
+        updatedForm?.coordinatorID?._id || updatedForm?.userId?._id;
       const notifications = new Notification({
-        title: `${updatedForm?.teacherID?.name} has completed the form — now it's your turn!`,
+        title: `${teacherDisplayName} has completed the form — now it's your turn!`,
         route,
-        reciverId: updatedForm?.userId?._id,
+        reciverId: observerReceiverId,
         date: new Date(),
         status: "unSeen",
       });
-      const emailData = formCompletedEmail({
-        recipientName: updatedForm?.coordinatorID?.name || updatedForm?.userId?.name,
-        completorName: updatedForm?.teacherID?.name || updatedForm?.userId?.name,
-        formTitle: "Fortnightly Monitor",
-        formRoute: route,
-        role: "Teacher",
-      });
-      await sendEmail(updatedForm?.coordinatorID?.email || updatedForm?.userId?.email, emailData.subject, emailData.html);
-      await notifications.save();
+      await notifications.save().catch((notifErr) =>
+        console.error("Notification save error:", notifErr)
+      );
+
+      const targetEmail = updatedForm?.coordinatorID?.email || updatedForm?.userId?.email;
+      if (targetEmail) {
+        try {
+          const emailData = formCompletedEmail({
+            recipientName: updatedForm?.coordinatorID?.name || updatedForm?.userId?.name,
+            completorName: teacherDisplayName,
+            formTitle: "Fortnightly Monitor",
+            formRoute: route,
+            role: "Teacher",
+          });
+          await sendEmail(targetEmail, emailData.subject, emailData.html);
+        } catch (emailErr) {
+          console.error("Email send error (teacher completion):", emailErr);
+        }
+      }
     }
 
     const userId = updatedForm?.userId?._id;
@@ -889,13 +913,13 @@ exports.FormFill = async (req, res) => {
       }
     };
     (async () => {
-      if (updatedForm?.isCoordinatorComplete) {
+      if (isCoordinatorComplete && updatedForm?.isCoordinatorComplete) {
         await updateOrCreateActivity(
           userId,
           "Observer has completed the form. Please review.",
         );
       }
-      if (updatedForm?.isTeacherComplete) {
+      if (isTeacherComplete && updatedForm?.isTeacherComplete) {
         await updateOrCreateActivity(
           teacherId,
           "Teacher has completed the form. Please review.",

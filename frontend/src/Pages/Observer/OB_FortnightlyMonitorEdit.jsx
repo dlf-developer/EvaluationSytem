@@ -45,6 +45,7 @@ function OB_FortnightlyMonitorEdit() {
   const [totalCount, setTotalCount] = useState(0);
   const [selfAssessCount, setSelfAssessCount] = useState();
   const [currentQuestions, setCurrentQuestions] = useState([]);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
     if (formDetails?.createdAt) {
@@ -70,7 +71,11 @@ function OB_FortnightlyMonitorEdit() {
         setFormDetails(data);
         if (data?.observerForm) {
           form.setFieldsValue(data.observerForm);
-          const result = calculateScorenew(data.observerForm, currentQuestions);
+          const applicableQuestions =
+            data?.createdAt && new Date(data.createdAt) < new Date(cutoffDate)
+              ? questionsOld
+              : questions;
+          const result = calculateScorenew(data.observerForm, applicableQuestions);
           setSelfAssessmentScore(result.score);
           setTotalCount(result.total);
         }
@@ -80,7 +85,7 @@ function OB_FortnightlyMonitorEdit() {
         message.error("Error fetching form details.");
         setIsLoading(false);
       });
-  }, [Id, navigate, !ObserverID]);
+  }, [Id, dispatch, form]);
 
   const type = "observerForm";
   useEffect(() => {
@@ -92,14 +97,30 @@ function OB_FortnightlyMonitorEdit() {
   }, [formDetails, type, currentQuestions]);
 
   const onFinish = async (value) => {
+    if (isSubmitting) return;
+    const { selfEvaluationScore, ...cleanedObserverValues } = value || {};
     const payload = {
       id: Id,
-      data: { observerForm: value },
+      data: { observerForm: cleanedObserverValues },
     };
-    const response = await dispatch(EditUpdate(payload));
-    if (response.payload.success) {
-      message.success(response.payload.message);
-      navigate("/fortnightly-monitor");
+
+    setIsSubmitting(true);
+    try {
+      const response = await dispatch(EditUpdate(payload));
+      if (response?.payload?.success) {
+        message.success(response.payload.message || "Evaluation updated successfully!");
+        navigate(`/fortnightly-monitor/report/${Id}`);
+      } else {
+        message.error(
+          response?.payload?.message ||
+            response?.error?.message ||
+            "Failed to submit evaluation."
+        );
+        setIsSubmitting(false);
+      }
+    } catch (err) {
+      message.error(err?.message || "Failed to submit evaluation.");
+      setIsSubmitting(false);
     }
   };
 
@@ -368,13 +389,15 @@ function OB_FortnightlyMonitorEdit() {
                   type="primary"
                   htmlType="submit"
                   size="large"
+                  loading={isSubmitting}
+                  disabled={isSubmitting}
                   style={{
                     borderRadius: "8px",
                     minWidth: "200px",
                     boxShadow: "0 4px 6px rgba(0,0,0,0.1)",
                   }}
                 >
-                  Submit Evaluation
+                  {isSubmitting ? "Submitting..." : "Submit Evaluation"}
                 </Button>
               </Flex>
             </Form>

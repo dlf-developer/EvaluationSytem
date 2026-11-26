@@ -19,12 +19,15 @@ import {
 } from "../../Components/UI/Icons";
 import { Box, Flex, Heading, Text, HStack, Stack, Tag } from "@chakra-ui/react";
 import * as XLSX from "xlsx";
+import { Download } from "lucide-react";
 import { useDispatch, useSelector } from "react-redux";
 import { BulkUserCreate, DeleteUser, GetUserList } from "../../redux/userSlice";
-import { getAllTimes } from "../../Utils/auth";
+import { getAllTimes, isDualRoleUser, normalizeUserAccess } from "../../Utils/auth";
 import CreateUserForm from "../../Components/CreateUserForm";
 import { recordFileDownloadAudit } from "../../Utils/auditLogger";
 import EditUserModal from "../../Components/EditUserModal";
+import AdminPinModal from "../../Components/AdminPinModal";
+import { isAdminFeaturesUnlocked } from "../../Utils/adminUnlock";
 import { Link } from "react-router-dom";
 import { columnsCreate } from "../../Components/Data";
 import SmartTable from "../../Components/SmartTable";
@@ -40,7 +43,20 @@ function Users() {
   const [loadingAction, setLoadingAction] = useState(false);
   const [allUsers, setAllUsers] = useState([]);
   const [loadingUsers, setLoadingUsers] = useState(false);
+  const [isAdminUnlocked, setIsAdminUnlocked] = useState(() => isAdminFeaturesUnlocked());
+  const [isPinModalOpen, setIsPinModalOpen] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
   const dispatch = useDispatch();
+
+  useEffect(() => {
+    const handleAdminUnlock = (e) => {
+      setIsAdminUnlocked(Boolean(e.detail?.unlocked));
+    };
+    window.addEventListener("admin-features-unlock-changed", handleAdminUnlock);
+    return () => {
+      window.removeEventListener("admin-features-unlock-changed", handleAdminUnlock);
+    };
+  }, []);
 
   const fetchUsers = async () => {
     setLoadingUsers(true);
@@ -49,6 +65,87 @@ function Users() {
       if (res?.payload?.data) setAllUsers(res.payload.data);
     } finally {
       setLoadingUsers(false);
+    }
+  };
+
+  const handleDownloadUsersVerified = async () => {
+    setIsExporting(true);
+    try {
+      let usersList = allUsers;
+      if (!usersList || usersList.length === 0) {
+        const res = await dispatch(GetUserList({ page: 1, limit: 9999 }));
+        if (res?.payload?.data) {
+          usersList = res.payload.data;
+          setAllUsers(usersList);
+        }
+      }
+
+      if (!usersList || usersList.length === 0) {
+        message.warning("No user records available to download.");
+        return;
+      }
+
+      const formattedData = usersList.map((u, idx) => {
+        const effectiveAccess = normalizeUserAccess(u.access);
+        const isDual = isDualRoleUser(u);
+        const created = u.createdAt
+          ? getAllTimes(u.createdAt)?.formattedDate2 || String(u.createdAt)
+          : "—";
+        return {
+          "S.No.": idx + 1,
+          "Employee ID": u.employeeId || "—",
+          "Custom ID": u.customId || "—",
+          "Full Name": u.name || "—",
+          "Email Address": u.email || "—",
+          "Mobile Number": u.mobile || "—",
+          "Access Role": effectiveAccess,
+          "Special Privilege": isDual
+            ? "OT (Observer + Teacher)"
+            : u.canAddNotebookComment
+            ? "Notebook Comments"
+            : "None",
+          "Account Status": u.isActive !== false ? "Active" : "Inactive",
+          "Designation": u.designation || "—",
+          "Coordinator": u.coordinator || "—",
+          "HOD": u.hod || "—",
+          "Mother Teacher": u.motherTeacher || "—",
+          "Subject Teacher": u.subjectTeacher || "—",
+          "Class": u.sclass || "—",
+          "Section": u.section || "—",
+          "Created Date": created,
+        };
+      });
+
+      const worksheet = XLSX.utils.json_to_sheet(formattedData);
+      const colWidths = Object.keys(formattedData[0] || {}).map((key) => {
+        const maxLen = Math.max(
+          key.length,
+          ...formattedData.map((row) => String(row[key] || "").length)
+        );
+        return { wch: Math.min(Math.max(maxLen + 2, 10), 40) };
+      });
+      if (worksheet) {
+        worksheet["!cols"] = colWidths;
+      }
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet || {}, "All Users");
+
+      const dateStr = new Date().toISOString().split("T")[0];
+      const fileName = `DLF_All_Users_${dateStr}.xlsx`;
+      XLSX.writeFile(workbook, fileName);
+
+      recordFileDownloadAudit({
+        fileName,
+        fileType: "Excel Spreadsheet (.xlsx)",
+        module: "User Management (Full Users Export)",
+      });
+
+      message.success(`Successfully downloaded ${formattedData.length} user records.`);
+    } catch (err) {
+      console.error("Failed to export users:", err);
+      message.error(err?.message || "Failed to download users.");
+    } finally {
+      setIsExporting(false);
     }
   };
 
@@ -172,6 +269,23 @@ function Users() {
         </Box>
 
         <HStack spacing={3} wrap="wrap">
+          {isAdminUnlocked && (
+            <Button
+              leftIcon={<Download className="w-4 h-4" />}
+              variant="outline"
+              borderColor="brand.primary"
+              color="brand.primary"
+              _hover={{ bg: "brand.background", transform: "translateY(-1px)" }}
+              _active={{ transform: "scale(0.98)" }}
+              isLoading={isExporting}
+              loadingText="Exporting..."
+              disabled={loadingUsers || isExporting}
+              onClick={handleDownloadUsersVerified}
+              title="Download all users to Excel"
+            >
+              Download Users
+            </Button>
+          )}
           <Button
             leftIcon={<PlusCircleOutlined />}
             bg="brand.primary"
@@ -279,6 +393,17 @@ function Users() {
           <Button type="link" icon={<DownloadOutlined />}>Download Excel Template</Button>
         </Link>
       </Modal>
+
+      {/* PIN Verification Modal for Downloading Users */}
+      <AdminPinModal
+        isOpen={isPinModalOpen}
+        onClose={() => setIsPinModalOpen(false)}
+        onSuccess={handleDownloadUsersVerified}
+        title="Admin PIN Required to Export Users"
+        subtitle="Sensitive Employee Data Export"
+        description="Please enter your 4-digit administrative PIN to authorize downloading all user accounts and contact information."
+        submitText="Verify & Download"
+      />
     </Box>
   );
 }

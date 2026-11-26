@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useEffect, useState, useMemo, useRef } from "react";
 import {
   Row,
   Col,
@@ -60,6 +60,8 @@ const Details = () => {
   const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(false);
   const [isSavingDraft, setIsSavingDraft] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const autoSaveTimerRef = useRef(null);
+  const hasSubmittedRef = useRef(false);
 
   const [formDetails, setFormDetails] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -314,7 +316,7 @@ const Details = () => {
 
   // Save Draft
   const saveDraft = async (answersToSave = answers, targetStep = currStep, showMessage = false) => {
-    if (!Id || !GetUserAccess) return;
+    if (!Id || !GetUserAccess || hasSubmittedRef.current) return;
     const isObserver = GetUserAccess === UserRole[1];
 
     const payload = {
@@ -352,7 +354,7 @@ const Details = () => {
 
   // Auto-save effect: immediate localStorage cache + debounced backend persistence
   useEffect(() => {
-    if (!isInitialized || !Id || !GetUserAccess) return;
+    if (!isInitialized || !Id || !GetUserAccess || hasSubmittedRef.current || isSubmitting) return;
     const DRAFT_KEY = `fortnightly_monitor_draft_${Id}_${GetUserAccess}`;
 
     if (Object.keys(answers).length > 0) {
@@ -380,14 +382,22 @@ const Details = () => {
       }
     }
 
-    const timer = setTimeout(() => {
-      if (Object.keys(answers).length > 0) {
+    if (autoSaveTimerRef.current) {
+      clearTimeout(autoSaveTimerRef.current);
+    }
+
+    autoSaveTimerRef.current = setTimeout(() => {
+      if (Object.keys(answers).length > 0 && !hasSubmittedRef.current) {
         saveDraft(answers, currStep, false);
       }
     }, 2000);
 
-    return () => clearTimeout(timer);
-  }, [answers, classInfo, currStep, isInitialized, Id, GetUserAccess]);
+    return () => {
+      if (autoSaveTimerRef.current) {
+        clearTimeout(autoSaveTimerRef.current);
+      }
+    };
+  }, [answers, classInfo, currStep, isInitialized, Id, GetUserAccess, isSubmitting]);
 
   // Validate current step questions
   const validateStep = (stepIndex) => {
@@ -516,6 +526,11 @@ const Details = () => {
       return;
     }
 
+    if (autoSaveTimerRef.current) {
+      clearTimeout(autoSaveTimerRef.current);
+      autoSaveTimerRef.current = null;
+    }
+    hasSubmittedRef.current = true;
     setIsSubmitting(true);
     try {
       const res = await dispatch(GetSingleFormComplete(payload));
@@ -570,15 +585,17 @@ const Details = () => {
           data: res.payload,
         };
 
-        await dispatch(CreateActivityApi(activity));
+        await dispatch(CreateActivityApi(activity)).catch((actErr) =>
+          console.error("Activity logging failed:", actErr)
+        );
         navigate(`/fortnightly-monitor/report/${Id}`);
       } else {
-        throw new Error(res.payload?.message || "Error submitting the form.");
+        throw new Error(res.payload?.message || res.error?.message || "Error submitting the form.");
       }
     } catch (error) {
       console.error("Submission error:", error);
       message.error(error.message || "An error occurred during submission.");
-    } finally {
+      hasSubmittedRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -1384,6 +1401,7 @@ const Details = () => {
                       type="primary"
                       size="large"
                       loading={isSubmitting}
+                      disabled={isSubmitting}
                       onClick={handleSubmit}
                       style={{
                         background: "#166534",
@@ -1391,7 +1409,7 @@ const Details = () => {
                         fontWeight: 600,
                       }}
                     >
-                      Yes, Submit Evaluation
+                      {isSubmitting ? "Submitting..." : "Yes, Submit Evaluation"}
                     </Button>,
                   ]
             }

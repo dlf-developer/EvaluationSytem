@@ -44,6 +44,7 @@ import {
   resetUserPermissionsApi,
 } from "../../redux/permissionsApi";
 import { usePermissions } from "../../context/PermissionsContext";
+import { Switch, Checkbox } from "../../Components/UI";
 
 // Document Definitions with Logical Groupings
 const DOCUMENT_SPECS = [
@@ -946,18 +947,12 @@ export default function PermissionsManagement() {
                                 </div>
                               </div>
 
-                              {/* iOS Styled Switch */}
-                              <div
-                                className={`w-8 h-4.5 rounded-full transition-colors relative flex items-center px-0.5 shrink-0 ${
-                                  isChecked ? "bg-[#4A6741]" : "bg-stone-300"
-                                }`}
-                              >
-                                <div
-                                  className={`w-3.5 h-3.5 rounded-full bg-white transition-transform shadow-xs ${
-                                    isChecked ? "translate-x-3.5" : "translate-x-0"
-                                  }`}
-                                />
-                              </div>
+                              {/* Custom Switch Component */}
+                              <Switch
+                                checked={isChecked}
+                                onChange={() => handleToggleRoleTab(tab.path)}
+                                size="small"
+                              />
                             </div>
                           );
                         })}
@@ -1207,17 +1202,16 @@ export default function PermissionsManagement() {
                         }`}
                       >
                         <span className="font-medium text-stone-800">{tab.label}</span>
-                        <div
-                          className={`w-7 h-4 rounded-full transition-colors relative flex items-center px-0.5 shrink-0 ${
-                            isAllowed ? "bg-[#4A6741]" : "bg-stone-300"
-                          }`}
-                        >
-                          <div
-                            className={`w-3 h-3 rounded-full bg-white transition-transform shadow-xs ${
-                              isAllowed ? "translate-x-3" : "translate-x-0"
-                            }`}
-                          />
-                        </div>
+                        <Switch
+                          checked={isAllowed}
+                          onChange={() => {
+                            setUserOverrideTabs((prev) => ({
+                              ...prev,
+                              [tab.path]: prev[tab.path] === false ? true : false,
+                            }));
+                          }}
+                          size="small"
+                        />
                       </div>
                     );
                   })}

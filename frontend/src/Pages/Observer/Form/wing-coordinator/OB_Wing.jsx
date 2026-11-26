@@ -37,7 +37,7 @@ import {
   ReloadOutlined,
   SyncOutlined,
 } from "../../../../Components/UI/Icons";
-import { AutoExpandingTextArea } from "../../../../Components/UI/Inputs";
+import { AutoExpandingTextArea, Checkbox } from "../../../../Components/UI/Inputs";
 
 const FORM_TITLES = [
   { key: "form1", label: "Fortnightly Monitor", color: "green" },
@@ -972,14 +972,12 @@ function OB_Wing() {
                               if (isCheckbox) {
                                 return (
                                   <div key={colIdx} className={`${cellWidthClass} flex justify-center pt-2`}>
-                                    <input
-                                      type="checkbox"
+                                    <Checkbox
                                       checked={!!cellVal}
                                       onChange={(e) => {
                                         updateTableCell(index, rowIndex, cellKey, e.target.checked);
                                       }}
                                       onBlur={handleAutoSave}
-                                      className="w-4 h-4 text-emerald-600 rounded border-slate-300 focus:ring-emerald-500 cursor-pointer"
                                     />
                                   </div>
                                 );
@@ -1182,14 +1180,12 @@ function OB_Wing() {
       >
         <Flex align="flex-start" gap={3}>
           <Box pt="2px">
-            <input
-              type="checkbox"
+            <Checkbox
               checked={isChecked}
               onChange={(e) => {
                 e.stopPropagation();
                 handleSelect(e.target.checked, item, type);
               }}
-              className="w-4 h-4 text-emerald-600 rounded border-slate-300 focus:ring-emerald-500 cursor-pointer"
             />
           </Box>
           <Box flex={1}>

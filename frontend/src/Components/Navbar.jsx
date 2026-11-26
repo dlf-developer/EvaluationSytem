@@ -59,7 +59,8 @@ function Navbar() {
       }
     }
     if (item?.route) {
-      navigate(item.route);
+      const targetRoute = item.route.startsWith("/") ? item.route : `/${item.route}`;
+      navigate(targetRoute);
     }
   };
 

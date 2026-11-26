@@ -217,6 +217,13 @@ exports.EditUpdate = async (req, res) => {
       return res.status(400).json({ message: "No update data provided" });
     }
 
+    const existingForm = await Form1.findById(formId);
+    if (!existingForm) {
+      return res
+        .status(404)
+        .json({ message: "Form not found", success: false });
+    }
+
     // Helper to calculate score and valid questions count
     const computeScores = (formDataObj) => {
       let score = 0;
@@ -224,7 +231,13 @@ exports.EditUpdate = async (req, res) => {
       const validOptions = ["Yes", "No", "Sometimes"];
       if (formDataObj && typeof formDataObj === "object") {
         Object.entries(formDataObj).forEach(([k, v]) => {
-          if (k !== "_id" && k !== "totalScore" && k !== "OutOf" && k !== "ObservationDates") {
+          if (
+            k !== "_id" &&
+            k !== "totalScore" &&
+            k !== "OutOf" &&
+            k !== "ObservationDates" &&
+            k !== "selfEvaluationScore"
+          ) {
             if (v === "Yes") score += 1;
             else if (v === "Sometimes") score += 0.5;
             if (validOptions.includes(v)) outOf += 1;
@@ -234,27 +247,57 @@ exports.EditUpdate = async (req, res) => {
       return { score, outOf };
     };
 
-    let processedObserver = observerForm;
+    const mergeAndScore = (existingDoc, incomingData) => {
+      const existing = existingDoc
+        ? existingDoc.toObject
+          ? existingDoc.toObject()
+          : existingDoc
+        : {};
+      const merged = { ...existing, ...(incomingData || {}) };
+      delete merged._id;
+      delete merged.selfEvaluationScore;
+      const { score, outOf } = computeScores(merged);
+      merged.totalScore = score;
+      merged.OutOf = outOf;
+      return merged;
+    };
+
+    let processedObserver = null;
     if (observerForm && typeof observerForm === "object") {
-      const { score, outOf } = computeScores(observerForm);
-      processedObserver = { ...observerForm, totalScore: score, OutOf: outOf };
+      processedObserver = mergeAndScore(existingForm.observerForm, observerForm);
     }
 
-    let processedTeacher = teacherForm;
+    let processedTeacher = null;
     if (teacherForm && typeof teacherForm === "object") {
-      const { score, outOf } = computeScores(teacherForm);
-      processedTeacher = { ...teacherForm, totalScore: score, OutOf: outOf };
+      processedTeacher = mergeAndScore(existingForm.teacherForm, teacherForm);
     }
 
-    // Find and update the form
+    // Find and update the form, marking evaluation complete when answered questions exist
     const updateData = {
       ...(processedObserver && { observerForm: processedObserver }),
       ...(processedTeacher && { teacherForm: processedTeacher }),
     };
 
+    if (processedObserver && processedObserver.OutOf > 0) {
+      updateData.isCoordinatorComplete = true;
+      updateData.isDraft = false;
+      updateData.currentStep = 3;
+      if (!existingForm.ObserverSubmissionDate) {
+        updateData.ObserverSubmissionDate = new Date();
+      }
+    }
+
+    if (processedTeacher && processedTeacher.OutOf > 0) {
+      updateData.isTeacherComplete = true;
+      updateData.isDraft = false;
+      if (!existingForm.TeacherSubmissionDate) {
+        updateData.TeacherSubmissionDate = new Date();
+      }
+    }
+
     const updatedForm = await Form1.findByIdAndUpdate(formId, updateData, {
       new: true,
-    }).populate("teacherID");
+    }).populate("teacherID coordinatorID userId");
 
     // Check if the form exists
     if (!updatedForm) {
@@ -262,16 +305,6 @@ exports.EditUpdate = async (req, res) => {
         .status(404)
         .json({ message: "Form not found", success: false });
     }
-
-    // const newActivity = new Activity({
-    //              userId,
-    //              title: "Fortnightly Monitor",
-    //              form1: {
-    //                message: "Fortnightly Monitor Form edit successfully",
-    //                router: `fortnightly-monitor/update/id`,
-    //              },
-    //            });
-    //            await newActivity.save();
 
     const newActivity = await Activity.findOneAndUpdate(
       {
@@ -295,6 +328,7 @@ exports.EditUpdate = async (req, res) => {
     res.status(200).json({
       message: "Form updated successfully!",
       success: true,
+      form: updatedForm,
     });
   } catch (error) {
     console.error("Error updating form:", error);

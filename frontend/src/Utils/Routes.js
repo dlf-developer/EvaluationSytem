@@ -320,7 +320,7 @@ const protects = {
         },
         {
           path: "/fortnightly-monitor/edit/:id",
-          element: <FortnightlyMonitorEdit />,
+          element: <OB_FortnightlyMonitorEdit />,
         },
         {
           path: "/classroom-walkthrough/edit/:id",
