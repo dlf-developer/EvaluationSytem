@@ -1,5 +1,6 @@
 import React from 'react';
 import { UserCircle, FileText, LayoutDashboard, LogOut, ClipboardCheck, BookOpen, Search, ArrowUpDown, ChevronDown } from 'lucide-react';
+import { Select } from '../Components/UI';
 
 const sampleData = [
   { key: '1', observer: 'John Doe', teacher: 'Jane Smith', class: '10th', section: 'A', date: '2025-01-20', subject: 'Mathematics' },
@@ -126,30 +127,32 @@ const TextBox = () => {
             </div>
             <div className="flex flex-wrap gap-4">
               <div className="flex-1 min-w-[200px]">
-                <div className="relative">
-                  <select className="w-full pl-8 pr-4 py-2 appearance-none bg-white border rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
-                    <option>Filter by observer</option>
-                  </select>
-                  <UserCircle className="absolute left-2 top-2.5 w-4 h-4 text-gray-400" />
-                </div>
+                <Select
+                  className="w-full"
+                  placeholder="Filter by observer"
+                  options={[{ value: 'all', label: 'All Observers' }]}
+                />
               </div>
               <div className="flex-1 min-w-[200px]">
-                <div className="relative">
-                  <select className="w-full pl-8 pr-4 py-2 appearance-none bg-white border rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
-                    <option>Filter by teacher</option>
-                  </select>
-                  <UserCircle className="absolute left-2 top-2.5 w-4 h-4 text-gray-400" />
-                </div>
+                <Select
+                  className="w-full"
+                  placeholder="Filter by teacher"
+                  options={[{ value: 'all', label: 'All Teachers' }]}
+                />
               </div>
               <div className="flex-1 min-w-[200px]">
-                <select className="w-full px-4 py-2 bg-white border rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
-                  <option>Filter by class</option>
-                </select>
+                <Select
+                  className="w-full"
+                  placeholder="Filter by class"
+                  options={[{ value: 'all', label: 'All Classes' }]}
+                />
               </div>
               <div className="flex-1 min-w-[200px]">
-                <select className="w-full px-4 py-2 bg-white border rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
-                  <option>Filter by section</option>
-                </select>
+                <Select
+                  className="w-full"
+                  placeholder="Filter by section"
+                  options={[{ value: 'all', label: 'All Sections' }]}
+                />
               </div>
               <div className="flex-1 min-w-[200px]">
                 <input
@@ -158,9 +161,11 @@ const TextBox = () => {
                 />
               </div>
               <div className="flex-1 min-w-[200px]">
-                <select className="w-full px-4 py-2 bg-white border rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
-                  <option>Filter by subject</option>
-                </select>
+                <Select
+                  className="w-full"
+                  placeholder="Filter by subject"
+                  options={[{ value: 'all', label: 'All Subjects' }]}
+                />
               </div>
             </div>
           </div>

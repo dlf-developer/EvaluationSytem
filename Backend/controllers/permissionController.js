@@ -1,7 +1,23 @@
+const crypto = require('crypto');
+const jwt = require('jsonwebtoken');
 const AccessControl = require('../models/AccessControl');
 const User = require('../models/User');
 
-const ADMIN_SECRET_PIN = process.env.ADMIN_SECRET_PIN || '1111';
+function getConfiguredAdminPin() {
+  if (process.env.ADMIN_SECRET_PIN) {
+    return String(process.env.ADMIN_SECRET_PIN).trim();
+  }
+  if (process.env.NODE_ENV === 'production') {
+    return null;
+  }
+  return '1111';
+}
+
+function safePinEqual(a, b) {
+  const digestA = crypto.createHash('sha256').update(String(a)).digest();
+  const digestB = crypto.createHash('sha256').update(String(b)).digest();
+  return crypto.timingSafeEqual(digestA, digestB);
+}
 
 /**
  * Verify Admin PIN for sensitive settings access
@@ -9,15 +25,40 @@ const ADMIN_SECRET_PIN = process.env.ADMIN_SECRET_PIN || '1111';
  */
 exports.verifyAdminPin = async (req, res) => {
   try {
-    const { pin } = req.body;
-    if (!pin) {
+    if (req.user?.access !== 'Superadmin') {
+      return res.status(403).json({
+        success: false,
+        verified: false,
+        message: 'Access denied: Superadmin privileges required.',
+      });
+    }
+
+    const configuredPin = getConfiguredAdminPin();
+    if (!configuredPin) {
+      return res.status(503).json({
+        success: false,
+        verified: false,
+        message: 'Admin PIN is not configured on the server. Set ADMIN_SECRET_PIN.',
+      });
+    }
+
+    const { pin } = req.body || {};
+    if (!pin || typeof pin !== 'string' && typeof pin !== 'number') {
       return res.status(400).json({ success: false, message: 'PIN is required.' });
     }
 
-    if (String(pin).trim() === String(ADMIN_SECRET_PIN).trim()) {
+    if (safePinEqual(String(pin).trim(), configuredPin)) {
+      const unlockToken = process.env.JWT_SECRET
+        ? jwt.sign(
+            { id: req.user.id, purpose: 'admin-unlock' },
+            process.env.JWT_SECRET,
+            { expiresIn: '2h', algorithm: 'HS256' }
+          )
+        : null;
       return res.status(200).json({
         success: true,
         verified: true,
+        unlockToken,
         message: 'Admin PIN verified successfully.',
       });
     }
@@ -29,7 +70,7 @@ exports.verifyAdminPin = async (req, res) => {
     });
   } catch (error) {
     console.error('[verifyAdminPin] Error:', error.message);
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(500).json({ success: false, message: 'PIN verification failed.' });
   }
 };
 

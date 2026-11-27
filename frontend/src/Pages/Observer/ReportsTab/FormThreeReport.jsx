@@ -17,6 +17,7 @@ import {
   Flex,
 } from "@chakra-ui/react";
 import { CommentOutlined } from "../../../Components/UI/Icons";
+import { Info } from "lucide-react";
 import { axiosInstanceToken } from "../../../redux/instence";
 import { getUserId } from "../../../Utils/auth";
 import { getNootbookForms } from "../../../redux/Form/noteBookSlice";
@@ -566,7 +567,7 @@ function FormThreeReport() {
                 disabled={isSavingComment}
               />
               <p className="mt-1.5 text-[11px] text-gray-500 flex items-center gap-1">
-                <span>ℹ️</span> This overview comment is saved for this completed cycle and visible in reports and PDF exports.
+                <Info className="w-3.5 h-3.5 text-purple-500 shrink-0" /> This overview comment is saved for this completed cycle and visible in reports and PDF exports.
               </p>
             </Box>
           </ModalBody>

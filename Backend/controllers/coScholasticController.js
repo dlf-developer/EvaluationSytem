@@ -6,6 +6,7 @@ const User = require('../models/User');
 const sendEmail = require('../utils/emailService');
 const { formInitiatedEmail, formCompletedEmail, reminderEmail } = require('../utils/emailTemplates');
 const { recordAuditLog, calculateDiff } = require('../utils/auditLogger');
+const { escapeRegex, isValidObjectId, isObserverOrAdmin, hasParticipantAccess } = require('../utils/securityHelpers');
 
 exports.createForm = async (req, res) => {
     const {
@@ -99,7 +100,7 @@ exports.createForm = async (req, res) => {
         if (!isDraftSave && newForm.isObserverCompleted) {
             await createNotification({
                 title: 'You are invited to fill the Co-Scholastic Classroom Observation',
-                route: `co-scholastic/create/${savedForm._id}`,
+                route: `/co-scholastic/create/${savedForm._id}`,
                 reciverId: NameoftheVisitingTeacher,
             });
 
@@ -192,7 +193,6 @@ exports.editCoScholasticForm = async (req, res) => {
             UpdateValue.currentStep = currentStep;
         }
         UpdateValue.isObserverCompleted = isDraftSave ? false : (isObserverCompleted !== undefined ? isObserverCompleted : true);
-        UpdateValue.isTeacherCompletes = false;
 
         const existingForm = await CoScholastic.findById(formId);
         const formDiff = calculateDiff(existingForm, UpdateValue);
@@ -240,11 +240,17 @@ exports.editCoScholasticForm = async (req, res) => {
 exports.getSignleForm = async (req, res) => {
     const FormID = req?.params?.id;
     try {
+        if (!isValidObjectId(FormID)) {
+            return res.status(404).json({ message: "Form not found." });
+        }
         const Form = await CoScholastic.findById(FormID)
             .populate({ path: 'createdBy', select: '-password -mobile -employeeId -customId' })
             .populate({ path: 'grenralDetails.NameoftheVisitingTeacher', select: '-password -mobile -employeeId -customId' });
 
-        if (!FormID && !Form?._id) {
+        if (!Form?._id) {
+            return res.status(404).json({ message: "Form not found." });
+        }
+        if (!hasParticipantAccess(Form, req.user, ['teacherID', 'createdBy', 'grenralDetails.NameoftheVisitingTeacher', 'grenralDetails.NameoftheTeacher'], true)) {
             return res.status(403).json({ message: "You do not have permission." });
         }
         res.status(200).send(Form)
@@ -256,14 +262,17 @@ exports.getSignleForm = async (req, res) => {
 exports.GetTeahearsForm = async (req, res) => {
     const FormID = req?.params?.id;
     try {
-        const Form = await CoScholastic.find(FormID)
+        if (!isValidObjectId(FormID)) {
+            return res.status(400).json({ message: "Invalid teacher ID." });
+        }
+        if (String(FormID) !== String(req.user?.id) && !isObserverOrAdmin(req.user)) {
+            return res.status(403).json({ message: "You do not have permission." });
+        }
+        const Form = await CoScholastic.find({ 'grenralDetails.NameoftheVisitingTeacher': FormID })
             .populate({ path: 'createdBy', select: '-password -mobile -employeeId -customId' })
             .populate({ path: 'grenralDetails.NameoftheVisitingTeacher', select: '-password -mobile -employeeId -customId' })
             .populate({ path: 'grenralDetails.className' });
 
-        if (!FormID && !Form?._id) {
-            return res.status(403).json({ message: "You do not have permission." });
-        }
         res.status(200).send(Form)
     } catch (error) {
         res.status(500).json({ message: "Error Getting Form.", error });
@@ -360,7 +369,7 @@ const buildCoScholasticQueryAndPaginate = async (req, baseCondition = {}) => {
       .filter(Boolean);
     if (terms.length > 0) {
       const userConditions = terms.map((term) => ({
-        name: { $regex: term, $options: "i" },
+        name: { $regex: escapeRegex(term), $options: "i" },
       }));
       const matchedUsers = await User.find({ $or: userConditions }, "_id").lean();
       const matchedIds = matchedUsers.map((u) => u._id);
@@ -381,7 +390,7 @@ const buildCoScholasticQueryAndPaginate = async (req, baseCondition = {}) => {
       .filter(Boolean);
     if (terms.length > 0) {
       const userConditions = terms.map((term) => ({
-        name: { $regex: term, $options: "i" },
+        name: { $regex: escapeRegex(term), $options: "i" },
       }));
       const matchedUsers = await User.find({ $or: userConditions }, "_id").lean();
       const matchedIds = matchedUsers.map((u) => u._id);
@@ -397,7 +406,7 @@ const buildCoScholasticQueryAndPaginate = async (req, baseCondition = {}) => {
       .filter(Boolean);
     if (searchTerms.length > 0) {
       const userConditions = searchTerms.map((term) => ({
-        name: { $regex: term, $options: "i" },
+        name: { $regex: escapeRegex(term), $options: "i" },
       }));
       const matchedUsers = await User.find(
         { $or: userConditions },

@@ -14,6 +14,7 @@ import {
 } from '@chakra-ui/react';
 import { axiosInstanceToken } from '../redux/instence';
 import { clearTokens, getToken } from '../Utils/auth';
+import { AlertTriangle } from 'lucide-react';
 
 /**
  * SecurityLockoutModal
@@ -115,7 +116,7 @@ export default function SecurityLockoutModal() {
               justifyContent="center"
               fontSize="28px"
             >
-              ⚠️
+              <AlertTriangle size={28} />
             </Box>
             <Heading size="md" color="gray.800">
               Account Deactivated

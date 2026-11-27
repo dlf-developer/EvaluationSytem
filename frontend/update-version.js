@@ -22,7 +22,7 @@ export const logVersion = () => {
     ? "DLPS PROD"
     : "LOCAL DEV";
 
-  const banner = \`🚀 DLF Evaluation Portal | Version: v\${APP_VERSION} | Build: \${BUILD_TIME} | Env: \${env}\`;
+  const banner = \`DLF Evaluation Portal | Version: v\${APP_VERSION} | Build: \${BUILD_TIME} | Env: \${env}\`;
 
   console.info(
     \`%c\${banner}\`,

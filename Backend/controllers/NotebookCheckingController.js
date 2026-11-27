@@ -7,6 +7,7 @@ const User = require("../models/User");
 const sendEmail = require("../utils/emailService");
 const { formInitiatedEmail, formCompletedEmail, reflectionSubmittedEmail, reminderEmail } = require("../utils/emailTemplates");
 const { recordAuditLog, calculateDiff } = require("../utils/auditLogger");
+const { escapeRegex, isValidObjectId, hasParticipantAccess } = require("../utils/securityHelpers");
 
 // Helper to strip non-hex characters (e.g. trailing period from copied links: "6a9e...bef.")
 const cleanId = (id) => (id ? id.toString().trim().replace(/[^a-f\d]/gi, "") : "");
@@ -110,7 +111,7 @@ const buildNotebookQueryAndPaginate = async (req, baseCondition = {}) => {
       .filter(Boolean);
     if (terms.length > 0) {
       const userConditions = terms.map((term) => ({
-        name: { $regex: term, $options: "i" },
+        name: { $regex: escapeRegex(term), $options: "i" },
       }));
       const matchedUsers = await User.find({ $or: userConditions }, "_id").lean();
       const matchedIds = matchedUsers.map((u) => u._id);
@@ -125,7 +126,7 @@ const buildNotebookQueryAndPaginate = async (req, baseCondition = {}) => {
       .filter(Boolean);
     if (terms.length > 0) {
       const userConditions = terms.map((term) => ({
-        name: { $regex: term, $options: "i" },
+        name: { $regex: escapeRegex(term), $options: "i" },
       }));
       const matchedUsers = await User.find({ $or: userConditions }, "_id").lean();
       const matchedIds = matchedUsers.map((u) => u._id);
@@ -146,7 +147,7 @@ const buildNotebookQueryAndPaginate = async (req, baseCondition = {}) => {
       .filter(Boolean);
     if (searchTerms.length > 0) {
       const userConditions = searchTerms.map((term) => ({
-        name: { $regex: term, $options: "i" },
+        name: { $regex: escapeRegex(term), $options: "i" },
       }));
       const matchedUsers = await User.find(
         { $or: userConditions },
@@ -411,7 +412,7 @@ exports.createForm = async (req, res) => {
       try {
         await createNotification({
           title: "You are invited to fill the Notebook Checking",
-          route: `notebook-checking-proforma/create/${savedForm._id}`,
+          route: `/notebook-checking-proforma/create/${savedForm._id}`,
           reciverId: NameofObserver,
         });
       } catch (notifErr) {
@@ -507,7 +508,7 @@ exports.createInitiate = async (req, res) => {
           ObserverForm: {},
         }).save();
 
-        const route = `notebook-checking-proforma/create/${formData._id}`;
+        const route = `/notebook-checking-proforma/create/${formData._id}`;
         if (teacher.email) {
           try {
             const emailData = formInitiatedEmail({
@@ -584,6 +585,9 @@ exports.getSignleForm = async (req, res) => {
 
     if (!Form?._id) {
       return res.status(404).json({ message: "Form not found." });
+    }
+    if (!hasParticipantAccess(Form, req.user, ["teacherID", "createdBy", "grenralDetails.NameofObserver"], true)) {
+      return res.status(403).json({ message: "You do not have permission." });
     }
     res.status(200).send(Form);
   } catch (error) {

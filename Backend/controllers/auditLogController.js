@@ -1,6 +1,7 @@
 const AuditLog = require('../models/AuditLog');
 const { recordAuditLog } = require('../utils/auditLogger');
 const { parseUserAgent } = require('../utils/deviceParser');
+const { escapeRegex } = require('../utils/securityHelpers');
 
 /**
  * Fetch all audit logs with pagination and multi-field search/filtering.
@@ -39,7 +40,7 @@ exports.getAuditLogs = async (req, res) => {
     }
 
     if (search && search.trim()) {
-      const searchRegex = new RegExp(search.trim(), 'i');
+      const searchRegex = new RegExp(escapeRegex(search.trim()), 'i');
       query.$or = [
         { userName: searchRegex },
         { userEmail: searchRegex },

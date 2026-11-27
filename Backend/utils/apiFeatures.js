@@ -28,7 +28,8 @@ class APIFeatures {
 
   search(searchFields = []) {
     if (this.queryString.search && searchFields.length > 0) {
-      const regex = new RegExp(this.queryString.search, "i");
+      const { escapeRegex } = require('./securityHelpers');
+      const regex = new RegExp(escapeRegex(this.queryString.search), "i");
       const searchOr = searchFields.map((field) => ({ [field]: regex }));
       this.query = this.query.find({ $or: searchOr });
     }

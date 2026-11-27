@@ -1,10 +1,17 @@
 const express = require('express');
 const router = express.Router();
 const authMiddleware = require('../middleware/authMiddleware');
+const { createRateLimiter } = require('../middleware/rateLimiter');
 const permissionController = require('../controllers/permissionController');
 
-// Verify admin PIN (can be called with or without auth)
-router.post('/verify-pin', permissionController.verifyAdminPin);
+const pinVerifyLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  message: 'Too many PIN verification attempts. Please try again later.',
+});
+
+// Verify admin PIN (requires authenticated Superadmin and rate limiting)
+router.post('/verify-pin', authMiddleware, pinVerifyLimiter, permissionController.verifyAdminPin);
 
 // Get effective permissions for current user
 router.get('/my-permissions', authMiddleware, permissionController.getMyPermissions);

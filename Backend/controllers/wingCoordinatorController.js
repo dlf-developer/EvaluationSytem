@@ -4,8 +4,24 @@ const Form2 = require("../models/Form2");
 const Form3 = require("../models/Form3");
 const Weekly4Form = require("../models/Weekly4Form");
 const CoScholastic = require("../models/CoScholastic");
+const { pickAllowed, isValidObjectId, isSuperadmin, isObserverOrAdmin } = require("../utils/securityHelpers");
 
-// ✅ Create a new WingCoordinator entry
+const WING_UPDATABLE_FIELDS = [
+    "formName",
+    "className",
+    "range",
+    "form1",
+    "form2",
+    "form3",
+    "form4",
+    "form5",
+    "monthlyReport",
+    "isComplete",
+    "isDraft",
+    "isDuplicate",
+];
+
+// Create a new WingCoordinator entry
 const createWingCoordinator = async (req, res) => {
     try {
         const userId = req.user.id;
@@ -18,7 +34,7 @@ const createWingCoordinator = async (req, res) => {
     }
 };
 
-// ✅ Get all WingCoordinator entries (Filter by userId if provided)
+// Get all WingCoordinator entries (Filter by userId if provided)
 const getWingCoordinators = async (req, res) => {
     try {
         const queryFilter = req.sessionDateFilter ? { createdAt: req.sessionDateFilter } : {};
@@ -42,7 +58,7 @@ const getBackendSchoolPortal = () => {
     return 'DLPS';
 };
 
-// ✅ Get a single WingCoordinator entry by ID
+// Get a single WingCoordinator entry by ID
 const getSingleWingCoordinatorById = async (req, res) => {
     try {
         const wing = await WingCoordinator.findById(req.params.id).populate("userId","-password -coordinator -designation -email -updatedAt -__v");
@@ -71,12 +87,21 @@ const getWingCoordinatorById = async (req, res) => {
 
 
 
-// ✅ Update a WingCoordinator entry
+// Update a WingCoordinator entry
 const updateWingCoordinator = async (req, res) => {
     try {
-        const updatedWing = await WingCoordinator.findByIdAndUpdate(req.params.id, req.body, { new: true });
+        if (!isValidObjectId(req.params.id)) {
+            return res.status(400).json({ success: false, message: 'Invalid WingCoordinator ID' });
+        }
+        const existing = await WingCoordinator.findById(req.params.id);
+        if (!existing) return res.status(404).json({ success: false, message: 'WingCoordinator not found' });
 
-        if (!updatedWing) return res.status(404).json({ success: false, message: 'WingCoordinator not found' });
+        if (!isObserverOrAdmin(req.user) && String(existing.userId) !== String(req.user?.id)) {
+            return res.status(403).json({ success: false, message: 'Access denied.' });
+        }
+
+        const safeUpdate = pickAllowed(req.body, WING_UPDATABLE_FIELDS);
+        const updatedWing = await WingCoordinator.findByIdAndUpdate(req.params.id, safeUpdate, { new: true });
 
         res.status(200).json({ success: true, message: 'WingCoordinator updated successfully', data: updatedWing });
     } catch (error) {
@@ -86,11 +111,19 @@ const updateWingCoordinator = async (req, res) => {
 
 
 const publishWingCoordinator = async (req, res) => {
-
     try {
-        const updatedWing = await WingCoordinator.findByIdAndUpdate(req.params.id, req.body, { new: true });
+        if (!isValidObjectId(req.params.id)) {
+            return res.status(400).json({ success: false, message: 'Invalid WingCoordinator ID' });
+        }
+        const existing = await WingCoordinator.findById(req.params.id);
+        if (!existing) return res.status(404).json({ success: false, message: 'WingCoordinator not found' });
 
-        if (!updatedWing) return res.status(404).json({ success: false, message: 'WingCoordinator not found' });
+        if (!isObserverOrAdmin(req.user) && String(existing.userId) !== String(req.user?.id)) {
+            return res.status(403).json({ success: false, message: 'Access denied.' });
+        }
+
+        const safeUpdate = pickAllowed(req.body, WING_UPDATABLE_FIELDS);
+        const updatedWing = await WingCoordinator.findByIdAndUpdate(req.params.id, safeUpdate, { new: true });
 
         res.status(200).json({ success: true, message: 'WingCoordinator updated successfully', data: updatedWing });
     } catch (error) {
@@ -98,7 +131,7 @@ const publishWingCoordinator = async (req, res) => {
     }
 };
 
-// ✅ Sync — re-fetch latest data for all stored form IDs and update the document
+// Sync — re-fetch latest data for all stored form IDs and update the document
 const syncWingCoordinator = async (req, res) => {
     try {
         const wing = await WingCoordinator.findById(req.params.id);
@@ -156,7 +189,7 @@ const syncWingCoordinator = async (req, res) => {
     }
 };
 
-// ✅ Delete a WingCoordinator entry
+// Delete a WingCoordinator entry
 const deleteWingCoordinator = async (req, res) => {
     try {
         const deletedWing = await WingCoordinator.findByIdAndDelete(req.params.id);
@@ -169,7 +202,7 @@ const deleteWingCoordinator = async (req, res) => {
     }
 };
 
-// ✅ Duplicate a WingCoordinator entry
+// Duplicate a WingCoordinator entry
 const duplicateWingCoordinator = async (req, res) => {
     try {
         const original = await WingCoordinator.findById(req.params.id);
@@ -205,7 +238,7 @@ const duplicateWingCoordinator = async (req, res) => {
     }
 };
 
-// ✅ Export all functions
+// Export all functions
 module.exports = {
     publishWingCoordinator,
     createWingCoordinator,

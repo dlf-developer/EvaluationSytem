@@ -391,7 +391,7 @@ const WingCoordinatorDoc = ({ data }) => {
                                 >
                                   <Text>
                                     {typeof cellVal === "boolean"
-                                      ? (cellVal ? "✔️" : "—")
+                                      ? (cellVal ? "Yes" : "—")
                                       : (cellVal !== undefined && cellVal !== null && cellVal !== ""
                                           ? String(cellVal)
                                           : "—")}
@@ -430,7 +430,7 @@ const WingCoordinatorDoc = ({ data }) => {
                             ) : (
                               <View style={{ backgroundColor: C.primaryLight, borderWidth: 1, borderColor: C.primary, borderRadius: 3, padding: 3 }}>
                                 <Text style={{ fontSize: 7, color: C.primary, fontWeight: "bold" }}>
-                                  📎 Attached File: {file.name || `Attachment #${fIdx + 1}`}
+                                  Attached File: {file.name || `Attachment #${fIdx + 1}`}
                                 </Text>
                               </View>
                             )}

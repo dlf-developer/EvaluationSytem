@@ -9,7 +9,7 @@ const app = require('./app');
 
 const PORT = process.env.PORT || 8001;
 const server = app.listen(PORT, () => {
-  logger.info(`🚀 Server running on port ${PORT} [Environment: ${process.env.NODE_ENV || 'default'}]`);
+  logger.info(`Server running on port ${PORT} [Environment: ${process.env.NODE_ENV || 'default'}]`);
 });
 
 // Handle server-level errors (e.g. EADDRINUSE)

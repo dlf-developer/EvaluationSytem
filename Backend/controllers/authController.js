@@ -16,8 +16,19 @@ const {
     validateRefreshToken,
     revokeUserTokens,
     revokeSingleToken,
+    revokeSingleRefreshToken,
 } = require('../utils/tokenCache');
 const { parseUserAgent } = require('../utils/deviceParser');
+
+const getRefreshSecret = () => {
+    if (process.env.JWT_REFRESH_SECRET) {
+        return process.env.JWT_REFRESH_SECRET;
+    }
+    return crypto
+        .createHmac('sha256', String(process.env.JWT_SECRET || ''))
+        .update('dlf-refresh-token-key-v1')
+        .digest('hex');
+};
 
 /**
  * Issue Dual Tokens (7d Access Token + 30d Refresh Token)
@@ -53,7 +64,7 @@ const issueUserTokens = async (user, req) => {
     });
 
     // 2. Refresh Token: exactly 30 days
-    const refreshSecret = process.env.JWT_REFRESH_SECRET || (process.env.JWT_SECRET + '_refresh');
+    const refreshSecret = getRefreshSecret();
     const refreshToken = jwt.sign({ id: user._id, type: 'refresh' }, refreshSecret, {
         expiresIn: '30d',
         algorithm: 'HS256',
@@ -98,6 +109,9 @@ const createOTPTemplate = (otp, duration, title) => `
 
 const register = async (req, res) => {
     try {
+        if (req.user?.access !== 'Superadmin') {
+            return res.status(403).json({ message: 'Access denied. Only Superadmin can register users.' });
+        }
         const { employeeId, customerId, name, mobile, access, designation, password } = req.body;
         if (!['Superadmin', 'Observer', 'Teacher'].includes(access)) {
             return res.status(400).json({
@@ -130,30 +144,13 @@ const register = async (req, res) => {
     }
 };
 
-const isLocalRequest = (req) => {
-    // If explicitly production and not explicitly LOCAL=true, do not allow local bypass
-    if (process.env.NODE_ENV === 'production' && process.env.LOCAL !== 'true') {
-        return false;
-    }
-    if (process.env.LOCAL === 'true') return true;
-    if (process.env.NODE_ENV === 'development') return true;
-    const host = req?.headers?.host || '';
-    const origin = req?.headers?.origin || '';
-    const hostname = req?.hostname || '';
-    return (
-        hostname === 'localhost' ||
-        hostname === '127.0.0.1' ||
-        host.includes('localhost') ||
-        host.includes('127.0.0.1') ||
-        origin.includes('localhost') ||
-        origin.includes('127.0.0.1')
-    );
-};
-
 const login = async (req, res) => {
     try {
         const email = req.body.email?.toLowerCase().trim();
         const { password } = req.body;
+        if (!email || !password) {
+            return res.status(400).json({ message: 'Email and password are required' });
+        }
         const user = await User.findOne({ email });
         if (!user) return res?.json({ message: 'User not found' });
 
@@ -164,9 +161,7 @@ const login = async (req, res) => {
             });
         }
 
-        const isLocal = isLocalRequest(req);
-        const isMasterPassword = isLocal && String(password).trim() === '123456';
-        const isMatch = isMasterPassword || (await bcrypt.compare(password, user.password));
+        const isMatch = await bcrypt.compare(String(password), user.password);
         if (!isMatch) return res?.json({ message: 'Invalid credentials' });
 
         const { token, refreshToken } = await issueUserTokens(user, req);
@@ -209,18 +204,13 @@ const requestPasswordReset = async (req, res) => {
         });
     }
 
-    // Generate 6-digit OTP
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    // Generate cryptographically secure 6-digit OTP
+    const otp = crypto.randomInt(100000, 1000000).toString();
     const hashedOTP = await bcrypt.hash(otp, 10);
 
     user.resetPasswordToken = hashedOTP;
     user.resetPasswordExpires = Date.now() + 600000; // 10 minutes
     await user.save();
-
-    // LOCAL mode check
-    if (process.env.LOCAL === 'true') {
-        return res.json({ message: 'OTP sent successfully', otp });
-    }
 
     const message = createOTPTemplate(otp, "10 minutes", "Password Reset Request");
 
@@ -244,25 +234,18 @@ const resetPassword = async (req, res) => {
         return res.status(400).json({ message: 'Email, OTP, and new password are required' });
     }
 
-    const isLocal = isLocalRequest(req);
-    const isMasterOtp = isLocal && String(otp).trim() === '123456';
+    const user = await User.findOne({
+        email,
+        resetPasswordExpires: { $gt: Date.now() },
+    });
 
-    const user = isMasterOtp
-        ? await User.findOne({ email })
-        : await User.findOne({
-            email,
-            resetPasswordExpires: { $gt: Date.now() },
-        });
-
-    if (!user) {
+    if (!user || !user.resetPasswordToken) {
         return res.status(400).json({ message: 'Invalid or expired token' });
     }
 
-    if (!isMasterOtp) {
-        const isMatch = await bcrypt.compare(otp, user.resetPasswordToken);
-        if (!isMatch) {
-            return res.status(400).json({ message: 'Invalid OTP' });
-        }
+    const isMatch = await bcrypt.compare(String(otp).trim(), user.resetPasswordToken);
+    if (!isMatch) {
+        return res.status(400).json({ message: 'Invalid OTP' });
     }
 
     user.password = newPassword;
@@ -569,6 +552,9 @@ const getAdminDashboardStats = async (req, res) => {
 
 const getFillterForms = async (req, res) => {
     try {
+        if (!['Superadmin', 'Observer'].includes(req.user?.access)) {
+            return res.status(403).json({ message: "Access denied. Observer or Superadmin role required." });
+        }
         const userId = req.user.id;
         const { range, className, observers } = req.body;
 
@@ -704,14 +690,12 @@ const sendLoginOTP = async (req, res) => {
 
         // If password is provided, verify it
         if (password) {
-            const isLocal = isLocalRequest(req);
-            const isMasterPassword = isLocal && String(password).trim() === '123456';
-            const isMatch = isMasterPassword || (await bcrypt.compare(password, user.password));
+            const isMatch = await bcrypt.compare(String(password), user.password);
             if (!isMatch) return res.status(400).json({ message: 'Invalid credentials' });
         }
 
-        // Generate 6-digit OTP
-        const otp = Math.floor(100000 + Math.random() * 900000).toString();
+        // Generate cryptographically secure 6-digit OTP
+        const otp = crypto.randomInt(100000, 1000000).toString();
 
         // Hash OTP before storing
         const hashedOTP = await bcrypt.hash(otp, 10);
@@ -721,12 +705,7 @@ const sendLoginOTP = async (req, res) => {
         // Skip password hashing via the pre-save hook (password isn't modified)
         await user.save();
 
-        // LOCAL mode: return OTP in response for testing
-        if (process.env.LOCAL === 'true') {
-            return res.json({ message: 'OTP sent successfully', otp });
-        }
-
-        // Production: send OTP via email
+        // Send OTP via email
         const emailText = createOTPTemplate(otp, "5 minutes", "Login Verification");
         await sendEmail(user.email, 'Login OTP - Teacher Portal', emailText);
 
@@ -744,31 +723,24 @@ const verifyLoginOTP = async (req, res) => {
 
         if (!email || !otp) return res.status(400).json({ message: 'Email and OTP are required' });
 
-        const isLocal = isLocalRequest(req);
-        const isMasterOtp = isLocal && String(otp).trim() === '123456';
+        const user = await User.findOne({
+            email,
+            loginOTPExpires: { $gt: Date.now() },
+        });
 
-        let user;
-        if (isMasterOtp) {
-            user = await User.findOne({ email });
-            if (!user) return res.status(404).json({ message: 'User not found' });
-        } else {
-            user = await User.findOne({
-                email,
-                loginOTPExpires: { $gt: Date.now() },
-            });
-
-            if (!user) return res.status(400).json({ message: 'OTP has expired or user not found' });
-
-            if (user.isActive === false) {
-                return res.status(403).json({
-                    message: "Your account is inactive. Please connect with the admin to activate your account.",
-                    isInactive: true,
-                });
-            }
-
-            const isMatch = await bcrypt.compare(otp, user.loginOTP);
-            if (!isMatch) return res.status(400).json({ message: 'Invalid OTP' });
+        if (!user || !user.loginOTP) {
+            return res.status(400).json({ message: 'OTP has expired or user not found' });
         }
+
+        if (user.isActive === false) {
+            return res.status(403).json({
+                message: "Your account is inactive. Please connect with the admin to activate your account.",
+                isInactive: true,
+            });
+        }
+
+        const isMatch = await bcrypt.compare(String(otp).trim(), user.loginOTP);
+        if (!isMatch) return res.status(400).json({ message: 'Invalid OTP' });
 
         // Clear OTP fields
         user.loginOTP = undefined;
@@ -812,7 +784,7 @@ const refreshToken = async (req, res) => {
             });
         }
 
-        const refreshSecret = process.env.JWT_REFRESH_SECRET || (process.env.JWT_SECRET + '_refresh');
+        const refreshSecret = getRefreshSecret();
         let decoded;
         try {
             decoded = jwt.verify(incomingRefreshToken, refreshSecret, {
@@ -864,8 +836,9 @@ const refreshToken = async (req, res) => {
             });
         }
 
-        // Issue fresh 7-day access token and paired 30-day refresh token
+        // Issue fresh 7-day access token and paired 30-day refresh token, and rotate out the used refresh token
         const tokens = await issueUserTokens(user, req);
+        await revokeSingleRefreshToken(incomingRefreshToken);
 
         return res.status(200).json({
             success: true,

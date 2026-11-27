@@ -1261,7 +1261,7 @@ function DetailsWalkthrough() {
                               borderRadius="full"
                               px={1.5}
                             >
-                              {isComplete ? `${sec.count}/${sec.count} ✓` : `${secDone}/${sec.count}`}
+                              {isComplete ? `${sec.count}/${sec.count} Done` : `${secDone}/${sec.count}`}
                             </Badge>
                           </Flex>
                         );

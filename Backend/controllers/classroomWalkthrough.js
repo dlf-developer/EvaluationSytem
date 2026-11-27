@@ -7,6 +7,7 @@ const User = require('../models/User');
 const sendEmail = require('../utils/emailService');
 const { formInitiatedEmail, formCompletedEmail, reminderEmail } = require('../utils/emailTemplates');
 const { recordAuditLog, calculateDiff } = require('../utils/auditLogger');
+const { escapeRegex, isValidObjectId, hasParticipantAccess } = require('../utils/securityHelpers');
 
 const resolveClassNames = async (forms) => {
     if (!forms) return forms;
@@ -156,7 +157,7 @@ const buildClassroomQueryAndPaginate = async (req, baseCondition = {}) => {
       .filter(Boolean);
     if (terms.length > 0) {
       const userConditions = terms.map((term) => ({
-        name: { $regex: term, $options: "i" },
+        name: { $regex: escapeRegex(term), $options: "i" },
       }));
       const matchedUsers = await User.find({ $or: userConditions }, "_id").lean();
       const matchedIds = matchedUsers.map((u) => u._id);
@@ -177,7 +178,7 @@ const buildClassroomQueryAndPaginate = async (req, baseCondition = {}) => {
       .filter(Boolean);
     if (terms.length > 0) {
       const userConditions = terms.map((term) => ({
-        name: { $regex: term, $options: "i" },
+        name: { $regex: escapeRegex(term), $options: "i" },
       }));
       const matchedUsers = await User.find({ $or: userConditions }, "_id").lean();
       const matchedIds = matchedUsers.map((u) => u._id);
@@ -198,7 +199,7 @@ const buildClassroomQueryAndPaginate = async (req, baseCondition = {}) => {
       .filter(Boolean);
     if (searchTerms.length > 0) {
       const userConditions = searchTerms.map((term) => ({
-        name: { $regex: term, $options: "i" },
+        name: { $regex: escapeRegex(term), $options: "i" },
       }));
       const matchedUsers = await User.find(
         { $or: userConditions },
@@ -408,7 +409,7 @@ exports.createForm = async (req, res) => {
         });
         const notification = await createNotification({
             title: 'You are invited to fill the Classroom Walkthrough',
-            route: `classroom-walkthrough/create/${savedForm._id}`,
+            route: `/classroom-walkthrough/create/${savedForm._id}`,
             reciverId: NameoftheVisitingTeacher,
         });
 
@@ -562,6 +563,9 @@ exports.editWalkthrouForm = async (req, res) => {
 exports.getSignleForm = async (req, res) => {
     const FormID = req?.params?.id;
     try {
+        if (!isValidObjectId(FormID)) {
+            return res.status(404).json({ message: "Form not found." });
+        }
         let Form = await Form2.findById(FormID)
             .populate({
                 path: 'createdBy',
@@ -573,7 +577,10 @@ exports.getSignleForm = async (req, res) => {
             })
             .lean();
 
-        if (!FormID || !Form?._id) {
+        if (!Form?._id) {
+            return res.status(404).json({ message: "Form not found." });
+        }
+        if (!hasParticipantAccess(Form, req.user, ['teacherID', 'createdBy', 'grenralDetails.NameoftheVisitingTeacher', 'grenralDetails.NameoftheTeacher'], true)) {
             return res.status(403).json({ message: "You do not have permission." });
         }
 

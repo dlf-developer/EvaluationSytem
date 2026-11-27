@@ -3,6 +3,7 @@ import { getUserId, switchActiveRole } from '../Utils/auth';
 import { useSelector, useDispatch } from 'react-redux';
 import { Drawer } from './UI/Drawer';
 import { BellFilled, MenuOutlined, SwapOutlined } from "./UI/Icons";
+import { Crown, Heart } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { Tag } from '@chakra-ui/react';
 import Sidebar from './Sidebar';
@@ -100,7 +101,7 @@ function Navbar() {
         </div>
         <div className="d-flex align-items-center gap-2">
           <p className="fs-5 mb-0 d-md-flex align-items-center gap-2 d-none">
-            <span>👋 Hi, <span className="fw-bold">{user?.name}</span></span>
+            <span>Hi, <span className="fw-bold">{user?.name}</span></span>
             {isCute && (
               <Tag
                 colorScheme="pink"
@@ -110,7 +111,9 @@ function Navbar() {
                 borderRadius="full"
                 boxShadow="0 2px 8px rgba(244,114,182,0.5)"
               >
-                👑 Malkin 💖
+                <span className="inline-flex items-center gap-1">
+                  <Crown size={12} /> Malkin <Heart size={12} className="fill-current" />
+                </span>
               </Tag>
             )}
             {isDualRole ? (

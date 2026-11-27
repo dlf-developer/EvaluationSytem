@@ -9,7 +9,25 @@ const TokenCache = require('../models/TokenCache');
 
 // In-Memory Storage
 const activeTokenMap = new Map(); // tokenHash -> { userId, expiresAt, isRevoked, refreshTokenHash }
-const revokedTokenSet = new Set(); // tokenHash strings that are explicitly revoked
+const revokedTokenMap = new Map(); // tokenHash -> expiresAt (Date)
+
+const DEFAULT_REVOKE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+function markHashRevoked(hash, expiresAt) {
+  if (!hash) return;
+  const expiry = expiresAt ? new Date(expiresAt) : new Date(Date.now() + DEFAULT_REVOKE_TTL_MS);
+  revokedTokenMap.set(hash, expiry);
+}
+
+function isHashRevokedInMemory(hash) {
+  const expiry = revokedTokenMap.get(hash);
+  if (!expiry) return false;
+  if (new Date() > expiry) {
+    revokedTokenMap.delete(hash);
+    return false;
+  }
+  return true;
+}
 
 // Helper to safely hash tokens before caching/indexing (prevent raw token leaks in DB)
 function hashToken(token) {
@@ -84,8 +102,8 @@ async function isTokenRevoked(accessToken) {
   if (!accessToken) return true;
   const accessHash = hashToken(accessToken);
 
-  // 1. Check RAM Revocation Set (Instant)
-  if (revokedTokenSet.has(accessHash)) {
+  // 1. Check RAM Revocation Map (Instant)
+  if (isHashRevokedInMemory(accessHash)) {
     return true;
   }
 
@@ -108,7 +126,7 @@ async function isTokenRevoked(accessToken) {
       return false;
     }
     if (record.isRevoked) {
-      revokedTokenSet.add(accessHash);
+      markHashRevoked(accessHash, record.expiresAt);
       return true;
     }
     // Warm up RAM cache
@@ -132,7 +150,7 @@ async function validateRefreshToken(userId, refreshToken) {
   if (!userId || !refreshToken) return false;
   const refreshHash = hashToken(refreshToken);
 
-  if (revokedTokenSet.has(refreshHash)) return false;
+  if (isHashRevokedInMemory(refreshHash)) return false;
 
   const inMemory = activeTokenMap.get(refreshHash);
   if (inMemory) {
@@ -168,7 +186,7 @@ async function revokeUserTokens(userId) {
   for (const [hash, data] of activeTokenMap.entries()) {
     if (String(data.userId) === targetId) {
       data.isRevoked = true;
-      revokedTokenSet.add(hash);
+      markHashRevoked(hash, data.expiresAt);
       activeTokenMap.delete(hash);
     }
   }
@@ -191,10 +209,10 @@ async function revokeSingleToken(accessToken) {
   if (!accessToken) return;
   const accessHash = hashToken(accessToken);
 
-  revokedTokenSet.add(accessHash);
   const inMemory = activeTokenMap.get(accessHash);
+  markHashRevoked(accessHash, inMemory?.expiresAt);
   if (inMemory?.refreshTokenHash) {
-    revokedTokenSet.add(inMemory.refreshTokenHash);
+    markHashRevoked(inMemory.refreshTokenHash, inMemory.expiresAt);
     activeTokenMap.delete(inMemory.refreshTokenHash);
   }
   activeTokenMap.delete(accessHash);
@@ -209,13 +227,42 @@ async function revokeSingleToken(accessToken) {
   }
 }
 
+/**
+ * Revoke a single refresh token and its paired access token (Used on Refresh Token Rotation)
+ */
+async function revokeSingleRefreshToken(refreshToken) {
+  if (!refreshToken) return;
+  const refreshHash = hashToken(refreshToken);
+
+  const inMemory = activeTokenMap.get(refreshHash);
+  markHashRevoked(refreshHash, inMemory?.expiresAt);
+  if (inMemory?.accessTokenHash) {
+    markHashRevoked(inMemory.accessTokenHash, inMemory.expiresAt);
+    activeTokenMap.delete(inMemory.accessTokenHash);
+  }
+  activeTokenMap.delete(refreshHash);
+
+  try {
+    await TokenCache.updateMany(
+      { refreshTokenHash: refreshHash },
+      { $set: { isRevoked: true } }
+    );
+  } catch (err) {
+    console.error('[TokenCache] Refresh token revocation error:', err.message);
+  }
+}
+
 // Periodic In-Memory Sweeper (every 15 minutes to prevent memory leaks)
 setInterval(() => {
   const now = new Date();
   for (const [hash, data] of activeTokenMap.entries()) {
     if (data.expiresAt && now > data.expiresAt) {
       activeTokenMap.delete(hash);
-      revokedTokenSet.delete(hash);
+    }
+  }
+  for (const [hash, expiry] of revokedTokenMap.entries()) {
+    if (expiry && now > expiry) {
+      revokedTokenMap.delete(hash);
     }
   }
 }, 15 * 60 * 1000).unref();
@@ -227,5 +274,6 @@ module.exports = {
   validateRefreshToken,
   revokeUserTokens,
   revokeSingleToken,
+  revokeSingleRefreshToken,
 };
 

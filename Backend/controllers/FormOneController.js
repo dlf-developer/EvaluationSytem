@@ -7,6 +7,7 @@ const Notification = require("../models/notification");
 const ClassDetails = require("../models/ClassDetails");
 const activity = require("../models/Activity");
 const { recordAuditLog, calculateDiff } = require("../utils/auditLogger");
+const { escapeRegex, pickAllowed, isValidObjectId, isObserverOrAdmin, hasParticipantAccess } = require("../utils/securityHelpers");
 
 //jab teacher form 1 ko direct init karta hai tab ye function kam karta hai
 
@@ -148,7 +149,7 @@ exports.createForm = async (req, res) => {
 
     // Send email and notification if recipient exists
     if (recipientEmail) {
-      const route = `fortnightly-monitor/create/${formData._id}`;
+      const route = `/fortnightly-monitor/create/${formData._id}`;
       const emailData = formInitiatedEmail({
         recipientName: isCoordinator ? (await User.findById(coordinatorID))?.name : (await User.findById(teacherID))?.name,
         initiatorName: initiatorName,
@@ -471,7 +472,7 @@ const buildFormOneQueryAndPaginate = async (req, baseCondition = {}) => {
       .filter(Boolean);
     if (terms.length > 0) {
       const userConditions = terms.map((term) => ({
-        name: { $regex: term, $options: "i" },
+        name: { $regex: escapeRegex(term), $options: "i" },
       }));
       const matchedUsers = await User.find({ $or: userConditions }, "_id").lean();
       const matchedIds = matchedUsers.map((u) => u._id);
@@ -486,7 +487,7 @@ const buildFormOneQueryAndPaginate = async (req, baseCondition = {}) => {
       .filter(Boolean);
     if (terms.length > 0) {
       const userConditions = terms.map((term) => ({
-        name: { $regex: term, $options: "i" },
+        name: { $regex: escapeRegex(term), $options: "i" },
       }));
       const matchedUsers = await User.find({ $or: userConditions }, "_id").lean();
       const matchedIds = matchedUsers.map((u) => u._id);
@@ -507,7 +508,7 @@ const buildFormOneQueryAndPaginate = async (req, baseCondition = {}) => {
       .filter(Boolean);
     if (searchTerms.length > 0) {
       const userConditions = searchTerms.map((term) => ({
-        name: { $regex: term, $options: "i" },
+        name: { $regex: escapeRegex(term), $options: "i" },
       }));
       const matchedUsers = await User.find(
         { $or: userConditions },
@@ -679,10 +680,19 @@ exports.GetObserverForm01 = exports.GetObseverForm1;
 exports.getSingleuserForm = async (req, res) => {
   const formId = req?.params.id;
   try {
+    if (!isValidObjectId(formId)) {
+      return res.status(404).json({ message: "Form not found" });
+    }
     const data = await Form1.findById(formId)
       .populate("teacherID", "-password") // Exclude password field
       .populate("coordinatorID", "-password") // Exclude password field
       .populate("userId", "-password"); // Exclude password field
+    if (!data) {
+      return res.status(404).json({ message: "Form not found" });
+    }
+    if (!hasParticipantAccess(data, req.user, ["teacherID", "coordinatorID", "userId"], true)) {
+      return res.status(403).json({ message: "You do not have permission to view this form." });
+    }
     res.status(200).send(data);
   } catch (err) {
     res.status(400).send(err);
@@ -694,7 +704,16 @@ exports.getSingleuserForm = async (req, res) => {
 exports.FormFill = async (req, res) => {
   const formId = req.params.id;
   try {
+    if (!isValidObjectId(formId)) {
+      return res.status(400).json({ message: "Invalid Form ID" });
+    }
     const data = await Form1.findById(formId);
+    if (!data) {
+      return res.status(404).json({ message: "Form not found" });
+    }
+    if (!hasParticipantAccess(data, req.user, ["teacherID", "coordinatorID", "userId"], true)) {
+      return res.status(403).json({ message: "You do not have permission to update this form." });
+    }
     const {
       isCoordinatorComplete,
       isTeacherComplete,
@@ -757,6 +776,11 @@ exports.FormFill = async (req, res) => {
     const currentStep = req.body.currentStep !== undefined ? req.body.currentStep : (data?.currentStep || 0);
 
     if (isCoordinatorComplete) {
+      if (!isObserverOrAdmin(req.user)) {
+        return res.status(403).json({
+          message: "Only Observer or Superadmin can mark coordinator evaluation complete.",
+        });
+      }
       const mergedObserver = getMergedForm(data?.observerForm, observerForm);
       if (!mergedObserver.OutOf || mergedObserver.OutOf === 0) {
         return res.status(400).json({
@@ -896,7 +920,7 @@ exports.FormFill = async (req, res) => {
 
         if (existingActivity && existingActivity.form1.message === message) {
           console.log(
-            `⚠️ Activity with the same message already exists for User ID: ${userId}. Skipping.`,
+            `Activity with the same message already exists for User ID: ${userId}. Skipping.`,
           );
         } else {
           await activity.create({

@@ -25,9 +25,11 @@ function getFileSize(filePath) {
  */
 const recordFrontendLog = async (req, res) => {
   try {
-    const logs = Array.isArray(req.body) ? req.body : [req.body];
+    const rawLogs = Array.isArray(req.body) ? req.body : [req.body];
+    const logs = rawLogs.slice(0, 20);
 
     for (const logItem of logs) {
+      if (!logItem || typeof logItem !== 'object') continue;
       const {
         level = 'error',
         message = 'Frontend error',
@@ -41,7 +43,7 @@ const recordFrontendLog = async (req, res) => {
       } = logItem;
 
       const logPayload = {
-        level,
+        level: String(level),
         url,
         userAgent: userAgent || req.headers['user-agent'],
         userId,
@@ -51,7 +53,7 @@ const recordFrontendLog = async (req, res) => {
         meta,
       };
 
-      logger.frontend(`[Client ${level.toUpperCase()}] ${message}`, logPayload);
+      logger.frontend(`[Client ${String(level).toUpperCase()}] ${String(message).slice(0, 2000)}`, logPayload);
     }
 
     return res.status(200).json({ success: true, message: 'Logs recorded successfully' });
@@ -136,6 +138,9 @@ const downloadLog = async (req, res) => {
  * Test endpoint to verify error logging without taking down the server
  */
 const testError = async (req, res, next) => {
+  if (process.env.NODE_ENV === 'production') {
+    return res.status(404).json({ success: false, message: 'Not available in production.' });
+  }
   try {
     throw new Error('This is a simulated test error to verify crash logging and error handlers.');
   } catch (err) {

@@ -39,8 +39,13 @@ function deduplicateRequests(options = {}) {
       return next();
     }
 
-    // Generate request fingerprint
-    const clientId = req.user?.id || req.user?._id || req.ip || 'anonymous';
+    // Generate request fingerprint isolated per authenticated user / token
+    const authHeader = req.header ? req.header('Authorization') : req.headers?.authorization;
+    const tokenKey =
+      authHeader && typeof authHeader === 'string'
+        ? crypto.createHash('sha256').update(authHeader.trim()).digest('hex').slice(0, 16)
+        : '';
+    const clientId = req.user?.id || req.user?._id || tokenKey || req.ip || 'anonymous';
     let bodyHash = '';
     try {
       const serialized = JSON.stringify(req.body || {});

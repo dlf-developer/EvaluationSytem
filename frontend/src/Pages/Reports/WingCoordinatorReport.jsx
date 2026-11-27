@@ -6,6 +6,7 @@ import { useSelector } from "react-redux";
 import { GetSingleWingFrom } from "../../redux/userSlice";
 import { Spin, Tag, Table } from "../../Components/UI";
 import { DownloadOutlined, ArrowLeftOutlined, CalendarOutlined, FileTextOutlined } from "../../Components/UI/Icons";
+import { Check, FileText, Paperclip } from "lucide-react";
 import {
   Box, Flex, Heading, Text, Image, VStack, HStack,
   Badge, Divider, SimpleGrid, Button, Tabs, TabList,
@@ -464,7 +465,9 @@ function WingCoordinatorReport() {
                                   render: (val) => {
                                     if (typeof val === "boolean") {
                                       return val ? (
-                                        <span style={{ color: "#4A6741", fontWeight: "bold", fontSize: "15px" }}>✔️</span>
+                                        <span className="inline-flex items-center justify-center text-[#4A6741]" aria-label="Yes">
+                                          <Check className="w-4 h-4 stroke-[2.5]" />
+                                        </span>
                                       ) : (
                                         <span style={{ color: "#CBD5E0", fontSize: "15px" }}>—</span>
                                       );
@@ -512,8 +515,9 @@ function WingCoordinatorReport() {
                                       borderBottomWidth="1px"
                                       borderBottomColor="gray.200"
                                     >
-                                      <Text fontSize="xs" fontWeight="600" color="brand.text">
-                                        📄 {file.name || `Uploaded PDF Document #${fIdx + 1}`}
+                                      <Text fontSize="xs" fontWeight="600" color="brand.text" display="flex" alignItems="center" gap={1.5}>
+                                        <FileText className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                                        {file.name || `Uploaded PDF Document #${fIdx + 1}`}
                                       </Text>
                                       <HStack spacing={2}>
                                         <Button
@@ -619,7 +623,10 @@ function WingCoordinatorReport() {
                                     }
                                   }}
                                 >
-                                  📎 {file.name || `Attachment #${fIdx + 1}`}
+                                  <span className="inline-flex items-center gap-1">
+                                    <Paperclip className="w-3 h-3" />
+                                    {file.name || `Attachment #${fIdx + 1}`}
+                                  </span>
                                 </Badge>
                               );
                             })}

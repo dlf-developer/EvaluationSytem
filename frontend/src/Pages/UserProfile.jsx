@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Form, Input, Button, message, Spin, Row, Col } from "../Components/UI";
 import { UserOutlined, EditOutlined, SaveOutlined } from "../Components/UI/Icons";
+import { Crown, Heart } from "lucide-react";
 import { useDispatch } from "react-redux";
 import { GetSignleUser, UpdateUser } from "../redux/userSlice";
 import { getUserId } from "../Utils/auth";
@@ -18,9 +19,9 @@ import {
   setCuteMalkinTheme,
 } from "../Utils/cuteMalkinTheme";
 import {
-  ADMIN_SECRET_PIN,
   isAdminFeaturesUnlocked,
   setAdminFeaturesUnlocked,
+  verifyAndUnlockAdminFeatures,
 } from "../Utils/adminUnlock";
 import WelcomeMalkinModal from "../Components/WelcomeMalkinModal";
 
@@ -95,15 +96,15 @@ const UserProfile = () => {
     };
   }, []);
 
-  const handleActivateAdminFeatures = (val) => {
+  const handleActivateAdminFeatures = async (val) => {
     const clean = (val !== undefined ? val : adminPinInput).trim();
-    if (clean === ADMIN_SECRET_PIN) {
-      setAdminFeaturesUnlocked(true);
+    const res = await verifyAndUnlockAdminFeatures(clean);
+    if (res?.success) {
       setIsAdminUnlocked(true);
       setAdminPinInput("");
       message.success("Access granted! Audit Logs and Admin Analytics unlocked.");
     } else {
-      message.error("Incorrect PIN. Access denied.");
+      message.error(res?.message || "Incorrect PIN. Access denied.");
     }
   };
 
@@ -122,7 +123,7 @@ const UserProfile = () => {
       setIsCuteActive(true);
       setShowWelcomeModal(true);
       setPinInput("");
-      message.success("Theme unlocked! Welcome Malkin 👑💖");
+      message.success("Theme unlocked! Welcome Malkin");
     } else {
       message.error("Incorrect PIN. Access restricted.");
     }
@@ -283,7 +284,10 @@ const UserProfile = () => {
                     {userData?.name || "User Name"}
                   </Heading>
                   {isCuteActive && isTargetUser && (
-                    <span className="text-xl select-none" title="Malkin 👑">👑💖</span>
+                    <span className="inline-flex items-center gap-1 text-pink-500 select-none" title="Malkin">
+                      <Crown className="w-5 h-5" />
+                      <Heart className="w-4 h-4 fill-pink-500" />
+                    </span>
                   )}
                 </Flex>
                 <Text
@@ -292,7 +296,7 @@ const UserProfile = () => {
                   fontSize="lg"
                 >
                   {isCuteActive && isTargetUser
-                    ? "Malkin • SoftGirl CEO ✨"
+                    ? "Malkin • SoftGirl CEO"
                     : userData?.designation || "Staff Member"}
                 </Text>
               </Box>
@@ -515,16 +519,13 @@ const UserProfile = () => {
                     >
                       <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
                         <Input
-                          placeholder={isAdminUnlocked ? "Features Unlocked (1111)" : "Enter PIN"}
+                          placeholder={isAdminUnlocked ? "Features Unlocked" : "Enter PIN"}
                           value={adminPinInput}
-                          maxLength={6}
+                          maxLength={8}
                           type="password"
                           disabled={false}
                           onChange={(e) => {
                             setAdminPinInput(e.target.value);
-                            if (e.target.value.trim() === ADMIN_SECRET_PIN) {
-                              handleActivateAdminFeatures(e.target.value);
-                            }
                           }}
                           onKeyDown={(e) => {
                             if (e.key === "Enter") handleActivateAdminFeatures(adminPinInput);

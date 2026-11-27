@@ -25,9 +25,9 @@ import { Button, Spin, Table, message } from "../../Components/UI";
 import { axiosInstanceToken } from "../../redux/instence";
 import { getAllTimes } from "../../Utils/auth";
 import {
-  ADMIN_SECRET_PIN,
   isAdminFeaturesUnlocked,
   setAdminFeaturesUnlocked,
+  verifyAndUnlockAdminFeatures,
 } from "../../Utils/adminUnlock";
 
 const TIMEFRAME_OPTIONS = [
@@ -57,15 +57,15 @@ export default function ExecutiveAnalytics() {
     };
   }, []);
 
-  const handleUnlock = (val) => {
+  const handleUnlock = async (val) => {
     const clean = (val !== undefined ? val : pinInput).trim();
-    if (clean === ADMIN_SECRET_PIN) {
-      setAdminFeaturesUnlocked(true);
+    const res = await verifyAndUnlockAdminFeatures(clean);
+    if (res?.success) {
       setIsAdminUnlocked(true);
       setPinInput("");
       message.success("Access granted! Admin Analytics unlocked.");
     } else {
-      message.error("Incorrect PIN. Access denied.");
+      message.error(res?.message || "Incorrect PIN. Access denied.");
     }
   };
 
@@ -176,9 +176,6 @@ export default function ExecutiveAnalytics() {
                 maxLength={6}
                 onChange={(e) => {
                   setPinInput(e.target.value);
-                  if (e.target.value.trim() === ADMIN_SECRET_PIN) {
-                    handleUnlock(e.target.value);
-                  }
                 }}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") handleUnlock(pinInput);

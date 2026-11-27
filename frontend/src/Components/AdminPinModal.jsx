@@ -1,7 +1,6 @@
 import React, { useState } from "react";
 import { Lock, ShieldAlert, KeyRound, X, CheckCircle2 } from "lucide-react";
-import { setAdminFeaturesUnlocked, verifyPinMatch } from "../Utils/adminUnlock";
-import { verifyAdminPinApi } from "../redux/permissionsApi";
+import { verifyAndUnlockAdminFeatures } from "../Utils/adminUnlock";
 
 export default function AdminPinModal({
   isOpen,
@@ -36,40 +35,19 @@ export default function AdminPinModal({
     setError("");
 
     try {
-      // 1. Fast local verification
-      if (verifyPinMatch(pin)) {
-        setAdminFeaturesUnlocked(true);
-        setIsVerifying(false);
-        setPin("");
-        onSuccess?.();
-        onClose?.();
-        return;
-      }
-
-      // 2. Server-side verification fallback
-      const res = await verifyAdminPinApi(pin);
-      if (res?.verified || res?.success) {
-        setAdminFeaturesUnlocked(true);
+      const result = await verifyAndUnlockAdminFeatures(pin);
+      if (result?.success) {
         setIsVerifying(false);
         setPin("");
         onSuccess?.();
         onClose?.();
       } else {
-        setError("Invalid PIN. Access restricted.");
+        setError(result?.message || "Invalid PIN. Access restricted.");
         setIsVerifying(false);
       }
     } catch {
-      // Fallback check against default PIN
-      if (verifyPinMatch(pin)) {
-        setAdminFeaturesUnlocked(true);
-        setIsVerifying(false);
-        setPin("");
-        onSuccess?.();
-        onClose?.();
-      } else {
-        setError("Invalid PIN. Please try again.");
-        setIsVerifying(false);
-      }
+      setError("Invalid PIN. Please try again.");
+      setIsVerifying(false);
     }
   };
 
@@ -126,7 +104,7 @@ export default function AdminPinModal({
                   setPin(e.target.value);
                   setError("");
                 }}
-                placeholder="Enter 4-digit PIN (e.g. 1111)"
+                placeholder="Enter Admin PIN"
                 className="w-full pl-10 pr-4 py-2.5 bg-stone-50 border border-stone-300 rounded-xl text-sm tracking-widest text-[#2D2A26] focus:outline-none focus:ring-2 focus:ring-[#4A6741]/30 focus:border-[#4A6741] transition"
               />
             </div>

@@ -65,7 +65,7 @@ exports.createForm = async (req, res) => {
 
       const notification = new Notification({
         title: `You are invited to fill the Fortnightly Monitor Form`,
-        route: `fortnightly-monitor/create/${formData._id}`,
+        route: `/fortnightly-monitor/create/${formData._id}`,
         reciverId: recipient._id,
         date: new Date(),
         status: "unSeen",
@@ -125,7 +125,7 @@ exports.FormInitiation = async (req, res) => {
 
     const notification = new Notification({
       title: `You are invited to fill the Fortnightly Monitor Form`,
-      route: `fortnightly-monitor/initiate/create/${formData._id}`,
+      route: `/fortnightly-monitor/initiate/create/${formData._id}`,
       reciverId: teacher._id,
       date: new Date(),
       status: "unSeen",

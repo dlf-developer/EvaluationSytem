@@ -33,13 +33,13 @@ function initProcessMonitor() {
   if (global._processMonitorInitialized) return;
   global._processMonitorInitialized = true;
 
-  logger.info('🚀 Process monitor initialized', getDiagnostics());
+  logger.info('Process monitor initialized', getDiagnostics());
 
   // 1. Uncaught Exception Trap (Synchronously flushed to ensure persistence before exit)
   process.on('uncaughtException', (err, origin) => {
     const diag = getDiagnostics();
     logger.fatal(
-      `💥 CRITICAL UNCAUGHT EXCEPTION [Origin: ${origin}] - ${err?.message || err}`,
+      `CRITICAL UNCAUGHT EXCEPTION [Origin: ${origin}] - ${err?.message || err}`,
       {
         origin,
         diagnostics: diag,
@@ -58,7 +58,7 @@ function initProcessMonitor() {
     const diag = getDiagnostics();
     const isError = reason instanceof Error;
     logger.error(
-      `⚠️ UNHANDLED PROMISE REJECTION: ${isError ? reason.message : JSON.stringify(reason)}`,
+      `UNHANDLED PROMISE REJECTION: ${isError ? reason.message : JSON.stringify(reason)}`,
       {
         reason: isError ? reason.message : reason,
         stack: isError ? reason.stack : undefined,
@@ -73,12 +73,12 @@ function initProcessMonitor() {
     process.on(signal, () => {
       const diag = getDiagnostics();
       logger.warn(
-        `🛑 Received termination signal: ${signal}. Initiating graceful shutdown...`,
+        `Received termination signal: ${signal}. Initiating graceful shutdown...`,
         diag,
         true // Synchronous write
       );
       setTimeout(() => {
-        logger.info(`👋 Process terminated with signal ${signal}`, null, true);
+        logger.info(`Process terminated with signal ${signal}`, null, true);
         process.exit(0);
       }, 500);
     });
@@ -99,7 +99,7 @@ function initProcessMonitor() {
   // 6. Periodic Diagnostic Heartbeat (Every 30 minutes)
   const HEARTBEAT_INTERVAL = 30 * 60 * 1000;
   setInterval(() => {
-    logger.info('💓 System Heartbeat & Resource Snapshot', getDiagnostics());
+    logger.info('System Heartbeat & Resource Snapshot', getDiagnostics());
   }, HEARTBEAT_INTERVAL).unref();
 }
 

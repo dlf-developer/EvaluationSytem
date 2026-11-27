@@ -1,7 +1,7 @@
 import React, { useEffect } from "react";
 import { Modal } from "./UI/Modal";
 import { playCuteMalkinChime } from "../Utils/cuteMalkinTheme";
-import { Sparkles, Heart } from "lucide-react";
+import { Sparkles, Heart, Crown } from "lucide-react";
 
 export function WelcomeMalkinModal({ open, onClose }) {
   useEffect(() => {
@@ -28,26 +28,26 @@ export function WelcomeMalkinModal({ open, onClose }) {
         <div className="relative inline-flex items-center justify-center mb-3">
           <div className="w-20 h-20 rounded-full bg-gradient-to-tr from-pink-400 via-rose-300 to-pink-200 p-1 shadow-lg shadow-pink-300/50 animate-pulse">
             <div className="w-full h-full rounded-full bg-white flex items-center justify-center">
-              <span className="text-3xl select-none">👑</span>
+              <Crown className="w-8 h-8 text-pink-500" />
             </div>
           </div>
-          <span className="absolute -top-1 -right-1 text-lg animate-bounce">💖</span>
-          <span className="absolute -bottom-1 -left-1 text-sm animate-ping">✨</span>
+          <Heart className="w-4 h-4 fill-pink-500 text-pink-500 absolute -top-1 -right-1 animate-bounce" />
+          <Sparkles className="w-3.5 h-3.5 text-pink-400 absolute -bottom-1 -left-1 animate-ping" />
         </div>
 
         {/* Greeting Banner */}
         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-pink-100/90 text-pink-700 text-xs font-semibold tracking-wide uppercase mb-2 shadow-2xs">
           <Sparkles className="w-3.5 h-3.5 text-pink-500" />
-          <span>Grace • Strength • Dedication</span>
+          <span>Grace | Strength | Dedication</span>
           <Heart className="w-3.5 h-3.5 fill-pink-500 text-pink-500" />
         </div>
 
         <h2 className="text-2xl md:text-3xl font-extrabold text-gray-900 tracking-tight mb-2">
-          Welcome, Malkin 👑💖
+          Welcome, Malkin
         </h2>
 
         <p className="text-sm text-gray-700 leading-relaxed mb-6 max-w-sm mx-auto">
-          You manage and lead so much with effortless grace, patience, and dedication every single day. Take a gentle breath and remember: your quiet strength, hard work, and warmth make a real difference to everyone around you. Keep shining—you are doing truly wonderful work! 🌸✨
+          You manage and lead so much with effortless grace, patience, and dedication every single day. Take a gentle breath and remember: your quiet strength, hard work, and warmth make a real difference to everyone around you. Keep shining — you are doing truly wonderful work!
         </p>
 
         {/* Action Button */}
@@ -60,7 +60,8 @@ export function WelcomeMalkinModal({ open, onClose }) {
             boxShadow: "0 6px 20px -2px rgba(236, 72, 153, 0.45)",
           }}
         >
-          <span>Aww, Thank you! 💕</span>
+          <span>Aww, Thank you!</span>
+          <Heart className="w-4 h-4 fill-white text-white" />
         </button>
       </div>
     </Modal>

@@ -286,7 +286,7 @@ function ForgetPassword() {
                     mb={4}
                   >
                     <Text fontSize="xs" color="yellow.700" fontWeight="bold">
-                      🔧 DEV MODE — Your OTP:
+                      DEV MODE — Your OTP:
                     </Text>
                     <Text
                       fontSize="2xl"

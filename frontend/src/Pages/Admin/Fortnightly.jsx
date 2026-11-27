@@ -423,7 +423,7 @@ const Fortnightly = () => {
             );
           }
           if (
-            currentUserRole === UserRole[1] &&
+            (currentUserRole === UserRole[1] || currentUserRole === UserRole[0]) &&
             isTeacherComplete &&
             !isCoordinatorComplete
           ) {

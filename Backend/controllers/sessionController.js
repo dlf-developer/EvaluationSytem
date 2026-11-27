@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const UserSession = require('../models/UserSession');
+const { isSuperadmin } = require('../utils/securityHelpers');
 
 /**
  * POST /api/session/set
@@ -12,6 +13,10 @@ const setSession = async (req, res) => {
 
     if (!userId || !mongoose.Types.ObjectId.isValid(userId) || !session) {
       return res.status(400).json({ message: 'Valid userId and session are required.' });
+    }
+
+    if (String(userId) !== String(req.user?.id) && !isSuperadmin(req.user)) {
+      return res.status(403).json({ message: 'Access denied. You can only change your own session.' });
     }
 
     // Upsert: one record per user; timestamps auto-update on change
@@ -39,6 +44,10 @@ const getSession = async (req, res) => {
     // If userId is invalid (e.g. security probes like "properties"), return default session safely without triggering CastError
     if (!userId || !mongoose.Types.ObjectId.isValid(userId) || !/^[a-f\d]{24}$/i.test(userId)) {
       return res.status(200).json({ session: '2025-2026', data: null });
+    }
+
+    if (String(userId) !== String(req.user?.id) && !isSuperadmin(req.user)) {
+      return res.status(403).json({ message: 'Access denied. You can only read your own session.' });
     }
 
     const record = await UserSession.findOne({ userId });

@@ -1,8 +1,10 @@
+const bcrypt = require("bcryptjs");
 const User = require("../models/User");
 const sendEmail = require("../utils/emailService");
 const { accountCreatedEmail } = require("../utils/emailTemplates");
 const { recordAuditLog, calculateDiff } = require("../utils/auditLogger");
 const { revokeUserTokens } = require("../utils/tokenCache");
+const { pickAllowed, isValidObjectId, isObserverOrAdmin } = require("../utils/securityHelpers");
 
 const generateCustomerId = () => {
   const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
@@ -206,6 +208,12 @@ const GetAllObserver = async (req, res) => {
 const getUserById = async (req, res) => {
   try {
     const { userId } = req.params;
+    if (!isValidObjectId(userId)) {
+      return res.status(400).json({ message: "Invalid user ID" });
+    }
+    if (String(userId) !== String(req.user?.id) && !isObserverOrAdmin(req.user)) {
+      return res.status(403).json({ message: "Access denied. You can only view your own profile." });
+    }
 
     const user = await User.findById(userId, "-password");
     if (!user) {
@@ -218,10 +226,42 @@ const getUserById = async (req, res) => {
   }
 };
 
+const USER_UPDATABLE_FIELDS = [
+  "name",
+  "email",
+  "mobile",
+  "employeeId",
+  "designation",
+  "coordinator",
+  "hod",
+  "motherTeacher",
+  "subjectTeacher",
+  "sclass",
+  "section",
+  "access",
+  "isDualRole",
+  "canAddNotebookComment",
+  "isActive",
+];
+
 const updateUserById = async (req, res) => {
   try {
     const { userId } = req.params;
-    const updateData = { ...req.body };
+    if (!isValidObjectId(userId)) {
+      return res.status(400).json({ message: "Invalid user ID" });
+    }
+
+    const updateData = pickAllowed(req.body, USER_UPDATABLE_FIELDS);
+    if (typeof updateData.email === "string") {
+      updateData.email = updateData.email.toLowerCase().trim();
+    }
+    // Only Superadmin can mutate role privileges or active status
+    if (req.user?.access !== "Superadmin") {
+      delete updateData.access;
+      delete updateData.isDualRole;
+      delete updateData.canAddNotebookComment;
+      delete updateData.isActive;
+    }
 
     if (updateData.access !== undefined && !VALID_USER_ROLES.includes(updateData.access)) {
       return res.status(400).json({
@@ -354,30 +394,74 @@ const BulkUserCreate = async (req, res) => {
       }
     }
 
-    // Normalize emails, role privileges, and assign custom IDs
-    const usersWithCustomIds = users.map((user) => {
-      const rawAccess = typeof user?.access === "string" ? user.access.trim() : user?.access;
-      const roleFields = resolveRoleAndPrivileges({
-        access: rawAccess,
-        isDualRole: user?.isDualRole,
-        canAddNotebookComment: user?.canAddNotebookComment,
-      });
-      return {
-        ...user,
-        ...roleFields,
-        email: user.email?.toLowerCase().trim(),
-        customId: generateCustomerId(),
-      };
-    });
+    // Normalize emails, whitelist fields, hash passwords explicitly (insertMany skips pre('save') hook)
+    const pendingEmails = [];
+    const usersWithCustomIds = await Promise.all(
+      users.map(async (user) => {
+        const rawAccess = typeof user?.access === "string" ? user.access.trim() : user?.access;
+        const roleFields = resolveRoleAndPrivileges({
+          access: rawAccess,
+          isDualRole: user?.isDualRole,
+          canAddNotebookComment: user?.canAddNotebookComment,
+        });
+        const allowedFields = pickAllowed(user, [
+          "employeeId",
+          "name",
+          "email",
+          "mobile",
+          "designation",
+          "coordinator",
+          "hod",
+          "motherTeacher",
+          "subjectTeacher",
+          "sclass",
+          "section",
+          "isActive",
+        ]);
+        const normalizedEmail = typeof allowedFields.email === "string" ? allowedFields.email.toLowerCase().trim() : undefined;
+        const rawPassword = user?.password ? String(user.password) : "";
+        if (!rawPassword) {
+          throw new Error(`Password is required for user '${allowedFields.name || normalizedEmail || "unknown"}' in bulk upload.`);
+        }
+        const hashedPassword = await bcrypt.hash(rawPassword, 10);
 
-    // Send emails asynchronously for each user
-    for (const user of usersWithCustomIds) {
-      const emailData = accountCreatedEmail({ recipientName: user.name, email: user.email, password: user.password });
-      await sendEmail(user.email, emailData.subject, emailData.html);
-    }
+        if (normalizedEmail) {
+          pendingEmails.push({
+            name: allowedFields.name,
+            email: normalizedEmail,
+            password: rawPassword,
+          });
+        }
 
-    // Insert all users into the database
+        return {
+          ...allowedFields,
+          ...roleFields,
+          email: normalizedEmail,
+          password: hashedPassword,
+          isActive: allowedFields.isActive !== undefined ? Boolean(allowedFields.isActive) : true,
+          customId: generateCustomerId(),
+        };
+      })
+    );
+
+    // Insert all users into the database BEFORE dispatching emails
     await User.insertMany(usersWithCustomIds, { ordered: false }); // `ordered: false` skips duplicates
+
+    // Send emails asynchronously after DB insert (non-fatal per recipient)
+    await Promise.allSettled(
+      pendingEmails.map(async (item) => {
+        try {
+          const emailData = accountCreatedEmail({
+            recipientName: item.name,
+            email: item.email,
+            password: item.password,
+          });
+          await sendEmail(item.email, emailData.subject, emailData.html);
+        } catch (emailErr) {
+          console.error(`Bulk upload email error for ${item.email}:`, emailErr.message);
+        }
+      })
+    );
 
     recordAuditLog({
       req,

@@ -65,17 +65,17 @@ const TARGETS = [
 // ── 2. Load Seed Data ────────────────────────────────────────────────────────
 const seedDataPath = path.resolve(__dirname, './bestPracticesSeedData.json');
 if (!fs.existsSync(seedDataPath)) {
-  console.error('❌  Could not find seed data at:', seedDataPath);
+  console.error(' Could not find seed data at:', seedDataPath);
   process.exit(1);
 }
 
 const PRACTICES = JSON.parse(fs.readFileSync(seedDataPath, 'utf8'));
 if (!Array.isArray(PRACTICES) || PRACTICES.length === 0) {
-  console.error('❌  No practices found in the seed data file.');
+  console.error(' No practices found in the seed data file.');
   process.exit(1);
 }
 
-console.log(`\n📚  Loaded ${PRACTICES.length} curated practices from seed data file.\n`);
+console.log(`\n Loaded ${PRACTICES.length} curated practices from seed data file.\n`);
 
 // ── 3. Parse CLI Flags ───────────────────────────────────────────────────────
 const targetArg = (process.argv.find((a) => a.startsWith('--target=')) || '')
@@ -87,7 +87,7 @@ const selectedTargets = targetArg
   : TARGETS;
 
 if (selectedTargets.length === 0) {
-  console.error(`❌  Unknown target: "${targetArg}". Valid options: test, dlps, dlws`);
+  console.error(` Unknown target: "${targetArg}". Valid options: test, dlps, dlws`);
   process.exit(1);
 }
 
@@ -118,11 +118,11 @@ const bestPracticeSchema = new mongoose.Schema({
 
 async function seedTarget(target) {
   if (!target.uri) {
-    console.log(`⚠️  Skipping ${target.name}: No MONGO_URI specified in environment or env files.\n`);
+    console.log(` Skipping ${target.name}: No MONGO_URI specified in environment or env files.\n`);
     return;
   }
   console.log(`══════════════════════════════════════════════════════════════`);
-  console.log(`🚀  Connecting to: ${target.name}`);
+  console.log(` Connecting to: ${target.name}`);
   console.log(`══════════════════════════════════════════════════════════════`);
 
   const conn = await mongoose.createConnection(target.uri, {
@@ -131,7 +131,7 @@ async function seedTarget(target) {
     family: 4,
   }).asPromise();
 
-  console.log(`✅  Connected to database successfully.\n`);
+  console.log(` Connected to database successfully.\n`);
 
   const Model = conn.model('BestPractice', bestPracticeSchema, 'bestpractices');
 
@@ -141,7 +141,7 @@ async function seedTarget(target) {
 
   for (const practice of PRACTICES) {
     if (!practice.id || !practice.title || !practice.teacher) {
-      console.warn(`  ⚠️   Skipping invalid record (id=${practice.id}): missing required fields.`);
+      console.warn(`    Skipping invalid record (id=${practice.id}): missing required fields.`);
       skipped++;
       continue;
     }
@@ -179,10 +179,10 @@ async function seedTarget(target) {
     );
 
     if (!existing) {
-      console.log(`  ➕  Inserted:  [${doc.id}] ${doc.title}`);
+      console.log(`   Inserted:  [${doc.id}] ${doc.title}`);
       inserted++;
     } else {
-      console.log(`  🔄  Updated:   [${doc.id}] ${doc.title}`);
+      console.log(`   Updated:   [${doc.id}] ${doc.title}`);
       updated++;
     }
   }
@@ -207,16 +207,16 @@ async function runAll() {
     try {
       await seedTarget(target);
     } catch (err) {
-      console.error(`❌  Failed seeding for ${target.name}:`, err.message);
+      console.error(` Failed seeding for ${target.name}:`, err.message);
       throw err;
     }
   }
 
   const durationSec = ((Date.now() - startTime) / 1000).toFixed(1);
-  console.log(`🎉  ALL ${selectedTargets.length} DATABASES SEEDED SUCCESSFULLY in ${durationSec}s!\n`);
+  console.log(` ALL ${selectedTargets.length} DATABASES SEEDED SUCCESSFULLY in ${durationSec}s!\n`);
 }
 
 runAll().catch((err) => {
-  console.error('\n❌  Fatal error during seeding process:', err.message);
+  console.error('\n Fatal error during seeding process:', err.message);
   process.exit(1);
 });

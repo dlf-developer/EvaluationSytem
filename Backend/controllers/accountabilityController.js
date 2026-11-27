@@ -240,7 +240,7 @@ const calculateTeacherScores = async (req, res) => {
     }
 };
 
-// ✅ Duplicate an Accountability entry
+// Duplicate an Accountability entry
 const duplicateAccountability = async (req, res) => {
     try {
         const original = await AccountabilityMechanism.findById(req.params.id);

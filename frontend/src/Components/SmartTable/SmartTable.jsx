@@ -27,6 +27,7 @@ import {
   Download,
   Sparkles,
   SlidersHorizontal,
+  Inbox,
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import ColumnHeader from "./ColumnHeader";
@@ -310,7 +311,7 @@ const SmartTable = ({
               <Tooltip
                 label={
                   isCuteActive
-                    ? "Malkin's Special: Choose custom fields & separate scores 💕"
+                    ? "Malkin's Special: Choose custom fields & separate scores"
                     : `Choose custom fields & separate scores for ${
                         title ? title.split("—")[0].trim() : downloadFileName
                       }`
@@ -344,7 +345,7 @@ const SmartTable = ({
                   onClick={() => setIsCustomExportOpen(true)}
                   isDisabled={totalFiltered === 0}
                 >
-                  {isCuteActive ? "Malkin's Special 🌸" : "Custom Export"}
+                  {isCuteActive ? "Malkin's Special" : "Custom Export"}
                 </Button>
               </Tooltip>
             )}
@@ -454,7 +455,9 @@ const SmartTable = ({
                 <Tr>
                   <Td colSpan={columns.length} textAlign="center" py={16}>
                     <Flex direction="column" align="center" gap={2}>
-                      <Box fontSize="2xl">📭</Box>
+                      <Box color="gray.400">
+                        <Inbox size={28} />
+                      </Box>
                       <Text color="gray.400" fontSize="sm" fontWeight="500">
                         {emptyText}
                       </Text>

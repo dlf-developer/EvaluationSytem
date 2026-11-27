@@ -1,4 +1,5 @@
 import React from 'react';
+import { AlertTriangle } from 'lucide-react';
 import { frontendLogger } from '../Utils/logger';
 
 class ErrorBoundary extends React.Component {
@@ -63,7 +64,7 @@ class ErrorBoundary extends React.Component {
               fontSize: '28px',
               margin: '0 auto 16px auto'
             }}>
-              ⚠️
+              <AlertTriangle size={28} />
             </div>
             <h2 style={{ fontSize: '22px', fontWeight: '700', color: '#1e293b', marginBottom: '8px' }}>
               Something went wrong

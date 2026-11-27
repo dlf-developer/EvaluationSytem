@@ -1,6 +1,6 @@
 // Auto-generated during build/deploy
 export const APP_VERSION = "1.0.4";
-export const BUILD_TIME = "27 Nov 2026, 1:02:26 am";
+export const BUILD_TIME = "27 Nov 2026, 11:38:01 am";
 
 export const logVersion = () => {
   const env = process.env.REACT_APP_API_URL?.includes("dlws")
@@ -9,7 +9,7 @@ export const logVersion = () => {
     ? "DLPS PROD"
     : "LOCAL DEV";
 
-  const banner = `🚀 DLF Evaluation Portal | Version: v${APP_VERSION} | Build: ${BUILD_TIME} | Env: ${env}`;
+  const banner = `DLF Evaluation Portal | Version: v${APP_VERSION} | Build: ${BUILD_TIME} | Env: ${env}`;
 
   console.info(
     `%c${banner}`,

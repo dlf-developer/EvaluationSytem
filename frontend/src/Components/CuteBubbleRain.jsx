@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from "react";
+import { Sparkles, Heart } from "lucide-react";
 
 // Cute floating small bubble item
 function SingleBubble({ id, left, size, duration, delay, sway, opacity, hasHeart, onPop }) {
@@ -19,7 +20,7 @@ function SingleBubble({ id, left, size, duration, delay, sway, opacity, hasHeart
           bottom: "40%",
         }}
       >
-        ✨
+        <Sparkles className="w-3 h-3 text-pink-400" />
       </div>
     );
   }
@@ -42,7 +43,7 @@ function SingleBubble({ id, left, size, duration, delay, sway, opacity, hasHeart
         border: "1px solid rgba(255, 255, 255, 0.65)",
         backdropFilter: "blur(0.5px)",
       }}
-      title="Pop me! 💕"
+      title="Pop me!"
     >
       {/* Specular glare dot */}
       <span
@@ -60,7 +61,7 @@ function SingleBubble({ id, left, size, duration, delay, sway, opacity, hasHeart
           className="absolute inset-0 flex items-center justify-center text-[9px] pointer-events-none"
           style={{ transform: "scale(0.85)" }}
         >
-          💖
+          <Heart className="w-2.5 h-2.5 fill-pink-400 text-pink-500" />
         </span>
       )}
     </div>

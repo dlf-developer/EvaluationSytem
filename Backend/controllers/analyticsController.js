@@ -4,6 +4,7 @@ const Form3 = require('../models/Form3');
 const Weekly4Form = require('../models/Weekly4Form');
 const CoScholastic = require('../models/CoScholastic');
 const User = require('../models/User');
+const { isObserverOrAdmin, isValidObjectId } = require('../utils/securityHelpers');
 
 const computeDomainAverage = (forms, domainKey) => {
     let totalScore = 0;
@@ -225,6 +226,12 @@ exports.getTeacherPortfolio = async (req, res) => {
     try {
         const { teacherId: queryTeacherId, timeframe = 'session' } = req.query;
         const teacherId = queryTeacherId || req.user.id;
+        if (!isValidObjectId(teacherId)) {
+            return res.status(400).json({ success: false, message: "Invalid teacherId." });
+        }
+        if (String(teacherId) !== String(req.user.id) && !isObserverOrAdmin(req.user)) {
+            return res.status(403).json({ success: false, message: "Access denied. You can only view your own portfolio." });
+        }
         const now = new Date();
         let queryFilter = {};
 

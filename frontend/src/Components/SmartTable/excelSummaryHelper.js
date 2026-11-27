@@ -534,7 +534,7 @@ export const appendTeacherSummaryToWorkbook = (wb, ws, records = [], rows = []) 
   const summaryAoa = [
     [], // Blank row 1
     [], // Blank row 2
-    ["📊 TEACHER SCORE & OBSERVER SCORE SUMMARY (AVERAGES)"],
+    ["TEACHER SCORE & OBSERVER SCORE SUMMARY (AVERAGES)"],
     [
       "Teacher Name",
       "Total Observations",

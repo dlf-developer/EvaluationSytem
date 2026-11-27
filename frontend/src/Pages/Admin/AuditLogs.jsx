@@ -12,7 +12,6 @@ import {
   Input,
   InputGroup,
   InputLeftElement,
-  Select as ChakraSelect,
   Tooltip,
   Modal,
   ModalOverlay,
@@ -40,15 +39,18 @@ import {
   Eye,
   ArrowLeftRight,
   CheckCircle,
+  Smartphone,
+  Monitor,
+  Tablet,
 } from "lucide-react";
 import { axiosInstanceToken } from "../../redux/instence";
 import SmartTable from "../../Components/SmartTable";
 import {
-  ADMIN_SECRET_PIN,
   isAdminFeaturesUnlocked,
   setAdminFeaturesUnlocked,
+  verifyAndUnlockAdminFeatures,
 } from "../../Utils/adminUnlock";
-import { message } from "../../Components/UI";
+import { message, Select } from "../../Components/UI";
 
 export default function AuditLogs() {
   const [isAdminUnlocked, setIsAdminUnlocked] = useState(() => isAdminFeaturesUnlocked());
@@ -84,15 +86,15 @@ export default function AuditLogs() {
     };
   }, []);
 
-  const handleUnlock = (val) => {
+  const handleUnlock = async (val) => {
     const clean = (val !== undefined ? val : pinInput).trim();
-    if (clean === ADMIN_SECRET_PIN) {
-      setAdminFeaturesUnlocked(true);
+    const res = await verifyAndUnlockAdminFeatures(clean);
+    if (res?.success) {
       setIsAdminUnlocked(true);
       setPinInput("");
       message.success("Access granted! Audit Logs unlocked.");
     } else {
-      message.error("Incorrect PIN. Access denied.");
+      message.error(res?.message || "Incorrect PIN. Access denied.");
     }
   };
 
@@ -313,7 +315,7 @@ export default function AuditLogs() {
           const badgeBg = isMobile ? "purple.50" : isTablet ? "orange.50" : "blue.50";
           const badgeColor = isMobile ? "purple.700" : isTablet ? "orange.700" : "blue.700";
           const badgeBorder = isMobile ? "purple.200" : isTablet ? "orange.200" : "blue.200";
-          const icon = isMobile ? "📱" : isTablet ? "📟" : "💻";
+          const DeviceIcon = isMobile ? Smartphone : isTablet ? Tablet : Monitor;
 
           return (
             <VStack align="start" spacing={0.5}>
@@ -328,8 +330,12 @@ export default function AuditLogs() {
                   px={1.5}
                   py={0.5}
                   rounded="md"
+                  display="inline-flex"
+                  alignItems="center"
+                  gap={1}
                 >
-                  {icon} {dev.deviceType || "Desktop"}
+                  <DeviceIcon size={11} />
+                  <span>{dev.deviceType || "Desktop"}</span>
                 </Badge>
                 <Text fontSize="12px" fontWeight="600" color="gray.800" noOfLines={1}>
                   {dev.deviceModel || (isDesktop ? "Computer / PC" : "Phone")}
@@ -440,9 +446,6 @@ export default function AuditLogs() {
               maxLength={6}
               onChange={(e) => {
                 setPinInput(e.target.value);
-                if (e.target.value.trim() === ADMIN_SECRET_PIN) {
-                  handleUnlock(e.target.value);
-                }
               }}
               onKeyDown={(e) => {
                 if (e.key === "Enter") handleUnlock(pinInput);
@@ -643,58 +646,61 @@ export default function AuditLogs() {
           />
         </InputGroup>
 
-        <ChakraSelect
-          maxW={{ base: "100%", md: "200px" }}
-          value={actionFilter}
-          onChange={(e) => setActionFilter(e.target.value)}
-          fontSize="13px"
-          rounded="lg"
-        >
-          <option value="">All Actions</option>
-          <option value="LOGIN">LOGIN</option>
-          <option value="CREATE">CREATE</option>
-          <option value="UPDATE">UPDATE</option>
-          <option value="DOWNLOAD">DOWNLOAD / EXPORT</option>
-          <option value="REMINDER">REMINDER</option>
-          <option value="COMMENT">COMMENT</option>
-          <option value="VIEW">VIEW</option>
-          <option value="ROLE_SWITCH">ROLE SWITCH</option>
-          <option value="DELETE">DELETE</option>
-        </ChakraSelect>
+        <Box w={{ base: "100%", md: "200px" }}>
+          <Select
+            value={actionFilter}
+            onChange={(val) => setActionFilter(val || "")}
+            placeholder="All Actions"
+            options={[
+              { value: "", label: "All Actions" },
+              { value: "LOGIN", label: "LOGIN" },
+              { value: "CREATE", label: "CREATE" },
+              { value: "UPDATE", label: "UPDATE" },
+              { value: "DOWNLOAD", label: "DOWNLOAD / EXPORT" },
+              { value: "REMINDER", label: "REMINDER" },
+              { value: "COMMENT", label: "COMMENT" },
+              { value: "VIEW", label: "VIEW" },
+              { value: "ROLE_SWITCH", label: "ROLE SWITCH" },
+              { value: "DELETE", label: "DELETE" },
+            ]}
+          />
+        </Box>
 
-        <ChakraSelect
-          maxW={{ base: "100%", md: "240px" }}
-          value={moduleFilter}
-          onChange={(e) => setModuleFilter(e.target.value)}
-          fontSize="13px"
-          rounded="lg"
-        >
-          <option value="">All Modules</option>
-          <option value="Notebook Checking">Notebook Checking</option>
-          <option value="Classroom Walkthrough">Classroom Walkthrough</option>
-          <option value="Fortnightly Monitor">Fortnightly Monitor</option>
-          <option value="Co-Scholastic">Co-Scholastic</option>
-          <option value="Learning Progress">Learning Progress</option>
-          <option value="Wing Coordinator Report">Wing Coordinator Report</option>
-          <option value="Accountability Mechanism Report">Accountability Mechanism</option>
-          <option value="User Management">User Management</option>
-          <option value="Server System Logs">Server System Logs</option>
-          <option value="Frontend Diagnostics">Frontend Diagnostics</option>
-          <option value="Authentication">Authentication</option>
-        </ChakraSelect>
+        <Box w={{ base: "100%", md: "240px" }}>
+          <Select
+            value={moduleFilter}
+            onChange={(val) => setModuleFilter(val || "")}
+            placeholder="All Modules"
+            options={[
+              { value: "", label: "All Modules" },
+              { value: "Notebook Checking", label: "Notebook Checking" },
+              { value: "Classroom Walkthrough", label: "Classroom Walkthrough" },
+              { value: "Fortnightly Monitor", label: "Fortnightly Monitor" },
+              { value: "Co-Scholastic", label: "Co-Scholastic" },
+              { value: "Learning Progress", label: "Learning Progress" },
+              { value: "Wing Coordinator Report", label: "Wing Coordinator Report" },
+              { value: "Accountability Mechanism Report", label: "Accountability Mechanism" },
+              { value: "User Management", label: "User Management" },
+              { value: "Server System Logs", label: "Server System Logs" },
+              { value: "Frontend Diagnostics", label: "Frontend Diagnostics" },
+              { value: "Authentication", label: "Authentication" },
+            ]}
+          />
+        </Box>
 
-        <ChakraSelect
-          maxW={{ base: "100%", md: "160px" }}
-          value={deviceFilter}
-          onChange={(e) => setDeviceFilter(e.target.value)}
-          fontSize="13px"
-          rounded="lg"
-        >
-          <option value="">All Devices</option>
-          <option value="Mobile">📱 Mobile</option>
-          <option value="Desktop">💻 Desktop</option>
-          <option value="Tablet">📟 Tablet</option>
-        </ChakraSelect>
+        <Box w={{ base: "100%", md: "160px" }}>
+          <Select
+            value={deviceFilter}
+            onChange={(val) => setDeviceFilter(val || "")}
+            placeholder="All Devices"
+            options={[
+              { value: "", label: "All Devices" },
+              { value: "Mobile", label: "Mobile" },
+              { value: "Desktop", label: "Desktop" },
+              { value: "Tablet", label: "Tablet" },
+            ]}
+          />
+        </Box>
 
         {(search || actionFilter || moduleFilter || deviceFilter) && (
           <ChakraButton
@@ -747,9 +753,15 @@ export default function AuditLogs() {
               <SimpleGrid columns={{ base: 1, sm: 3 }} spacing={2} fontSize="11.5px">
                 <Box>
                   <Text color="gray.500" fontWeight="600" textTransform="uppercase" fontSize="10px">Device & Hardware</Text>
-                  <Text color="gray.800" fontWeight="bold">
-                    {activeLog?.deviceInfo?.deviceType === "Mobile" ? "📱 " : activeLog?.deviceInfo?.deviceType === "Tablet" ? "📟 " : "💻 "}
-                    {activeLog?.deviceInfo?.deviceModel || "Computer / PC"}
+                  <Text color="gray.800" fontWeight="bold" display="flex" alignItems="center" gap={1.5}>
+                    {activeLog?.deviceInfo?.deviceType === "Mobile" ? (
+                      <Smartphone size={13} />
+                    ) : activeLog?.deviceInfo?.deviceType === "Tablet" ? (
+                      <Tablet size={13} />
+                    ) : (
+                      <Monitor size={13} />
+                    )}
+                    <span>{activeLog?.deviceInfo?.deviceModel || "Computer / PC"}</span>
                   </Text>
                 </Box>
                 <Box>

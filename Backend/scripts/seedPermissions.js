@@ -190,11 +190,11 @@ const AccessControl = require('../models/AccessControl');
 
 async function seedTarget(target) {
   if (!target.uri) {
-    console.log(`⚠️  Skipping ${target.name}: No MONGO_URI specified in environment or env files.\n`);
+    console.log(` Skipping ${target.name}: No MONGO_URI specified in environment or env files.\n`);
     return;
   }
   console.log(`══════════════════════════════════════════════════════════════`);
-  console.log(`🚀  Connecting to: ${target.name}`);
+  console.log(` Connecting to: ${target.name}`);
   console.log(`══════════════════════════════════════════════════════════════`);
 
   const conn = await mongoose.createConnection(target.uri, {
@@ -203,7 +203,7 @@ async function seedTarget(target) {
     family: 4,
   }).asPromise();
 
-  console.log(`✅  Connected successfully.`);
+  console.log(` Connected successfully.`);
 
   const Model = conn.model('AccessControl', AccessControl.schema, 'accesscontrols');
 
@@ -221,10 +221,10 @@ async function seedTarget(target) {
       },
       { upsert: true, new: true }
     );
-    console.log(`  🛡️   Configured role permissions: ${roleName}`);
+    console.log(`    Configured role permissions: ${roleName}`);
   }
 
-  console.log(`✅  Finished permissions setup for ${target.name}\n`);
+  console.log(` Finished permissions setup for ${target.name}\n`);
   await conn.close();
 }
 
@@ -232,10 +232,10 @@ async function run() {
   for (const target of selectedTargets) {
     await seedTarget(target);
   }
-  console.log(`🎉  All selected targets seeded successfully!\n`);
+  console.log(` All selected targets seeded successfully!\n`);
 }
 
 run().catch((err) => {
-  console.error('❌  Seed failed:', err.message);
+  console.error(' Seed failed:', err.message);
   process.exit(1);
 });

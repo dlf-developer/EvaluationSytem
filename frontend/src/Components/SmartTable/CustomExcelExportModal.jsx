@@ -1019,7 +1019,7 @@ export const CustomExcelExportModal = ({
 
       toast({
         title: isCuteActive
-          ? "2 Malkin Special Files downloading! 🌸✨"
+          ? "2 Malkin Special Files downloading!"
           : "Exporting 2 Excel files...",
         description: "File 1 (Data) and File 2 (Teacher Averages) started downloading.",
         status: "success",
@@ -1029,7 +1029,7 @@ export const CustomExcelExportModal = ({
     } else {
       toast({
         title: isCuteActive
-          ? "Malkin's Special Excel downloaded! 🌸✨"
+          ? "Malkin's Special Excel downloaded!"
           : `${cleanTitle} Excel exported!`,
         description: `Successfully exported ${exportRows.length} record(s) with ${selectedFieldsList.length} customized column(s).`,
         status: "success",
@@ -1118,7 +1118,7 @@ export const CustomExcelExportModal = ({
                       letterSpacing="-0.01em"
                     >
                       {isCuteActive
-                        ? `Malkin's Special — ${cleanTitle} 🌸`
+                        ? `Malkin's Special — ${cleanTitle}`
                         : `Export Customizer — ${cleanTitle}`}
                     </Text>
                     {isCuteActive && (
@@ -1131,7 +1131,7 @@ export const CustomExcelExportModal = ({
                         fontWeight="700"
                         letterSpacing="0.02em"
                       >
-                        SoftGirl CEO 💕
+                        SoftGirl CEO
                       </Badge>
                     )}
                   </HStack>
@@ -1595,7 +1595,7 @@ export const CustomExcelExportModal = ({
                         rounded="full"
                         px={1.5}
                       >
-                        Auto-remembered ✨
+                        Auto-remembered
                       </Badge>
                     )}
                   </HStack>
@@ -1649,10 +1649,10 @@ export const CustomExcelExportModal = ({
 
                 <VStack align="start" spacing={1} pl={6}>
                   <Text fontSize="11px" color="gray.700">
-                    ✅ <strong>File 1:</strong> All Detailed Records ({exportedRowsData?.length || data.length} rows)
+                    <strong>File 1:</strong> All Detailed Records ({exportedRowsData?.length || data.length} rows)
                   </Text>
                   <Text fontSize="11px" color="gray.700">
-                    📊 <strong>File 2:</strong> Teacher-wise Averages & Cohort Summary
+                    <strong>File 2:</strong> Teacher-wise Averages & Cohort Summary
                   </Text>
                 </VStack>
 
@@ -1778,10 +1778,10 @@ export const CustomExcelExportModal = ({
               >
                 {isNishaChauhan && provideAverage
                   ? (isCuteActive
-                      ? "Export 2 Files with Love 💕"
+                      ? "Export 2 Files with Love"
                       : "Export 2 Files (Data + Averages)")
                   : (isCuteActive
-                      ? `Export with Love 💕 (${selectedFields.length})`
+                      ? `Export with Love (${selectedFields.length})`
                       : `Export ${selectedFields.length} Columns (.xlsx)`)}
               </Button>
             </HStack>

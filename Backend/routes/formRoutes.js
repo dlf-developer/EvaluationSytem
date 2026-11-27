@@ -3,6 +3,7 @@ const router = express.Router();
 const authMiddleware = require('../middleware/authMiddleware');
 const sessionMiddleware = require('../middleware/sessionMiddleware');
 const checkPermission = require('../middleware/checkPermission');
+const { requireObserverOrAdmin } = require('../utils/securityHelpers');
 const {
   createForm,
   getObserverDashboard,
@@ -38,7 +39,7 @@ router.get('/fortnightly-monitor/:id',authMiddleware, getSingleuserForm);
 router.put('/fortnightly-monitor/:id',authMiddleware, FormFill);
 router.put('/fortnightly-monitor/update/:id', authMiddleware, checkPermission('fortnightly', 'canEdit'), EditUpdate);
 router.post('/fortnightly-monitor/form-initiation', authMiddleware, checkPermission('fortnightly', 'canCreate'), FormInitiation);
-router.get('/fortnightly-monitor/get/all', authMiddleware, sessionMiddleware, GetFormOneAdmin);
+router.get('/fortnightly-monitor/get/all', authMiddleware, requireObserverOrAdmin, sessionMiddleware, GetFormOneAdmin);
 router.delete('/fortnightly-monitor/delete/:id', authMiddleware, checkPermission('fortnightly', 'canDelete'), deleteFormOne);
 
 module.exports = router;

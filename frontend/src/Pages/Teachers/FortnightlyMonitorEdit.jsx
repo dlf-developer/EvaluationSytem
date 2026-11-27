@@ -296,8 +296,8 @@ function FortnightlyMonitorEdit({ flag }) {
                             ? questionsOld?.map((item, index) => {
                                 const answer =
                                   flagType === "Teacher"
-                                    ? formDetails?.teacherForm[item?.key]
-                                    : formDetails?.observerForm[item?.key];
+                                    ? formDetails?.teacherForm?.[item?.key]
+                                    : formDetails?.observerForm?.[item?.key];
 
                                 return (
                                   <div
@@ -322,8 +322,8 @@ function FortnightlyMonitorEdit({ flag }) {
                             : questions?.map((item, index) => {
                                 const answer =
                                   flagType === "Teacher"
-                                    ? formDetails?.teacherForm[item?.key]
-                                    : formDetails?.observerForm[item?.key];
+                                    ? formDetails?.teacherForm?.[item?.key]
+                                    : formDetails?.observerForm?.[item?.key];
 
                                 return (
                                   <div

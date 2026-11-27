@@ -38,6 +38,7 @@ import {
   SyncOutlined,
 } from "../../../../Components/UI/Icons";
 import { AutoExpandingTextArea, Checkbox } from "../../../../Components/UI/Inputs";
+import { FileText, X, Check } from "lucide-react";
 
 const FORM_TITLES = [
   { key: "form1", label: "Fortnightly Monitor", color: "green" },
@@ -301,8 +302,9 @@ const FileUploadField = ({ files = [], onChange }) => {
               className="border border-slate-200 rounded-lg bg-white overflow-hidden shadow-sm"
             >
               <div className="flex items-center justify-between px-3 py-2 bg-slate-100 border-b border-slate-200">
-                <span className="text-xs font-medium text-slate-700 truncate max-w-md">
-                  📄 {file.name}
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 truncate max-w-md">
+                  <FileText className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                  <span className="truncate">{file.name}</span>
                 </span>
                 <button
                   type="button"
@@ -538,7 +540,7 @@ function OB_Wing() {
         setCurrForm(fresh);
         toast({
           title: "Synced",
-          description: `✅ ${FORM_TITLES.find((f) => f.key === formKey)?.label} synced!`,
+          description: `${FORM_TITLES.find((f) => f.key === formKey)?.label} synced!`,
           status: "success",
           duration: 2000,
           isClosable: true,
@@ -586,7 +588,7 @@ function OB_Wing() {
         setCurrForm(fresh);
         toast({
           title: "Synced",
-          description: "✅ All reports synced with latest data!",
+          description: "All reports synced with latest data!",
           status: "success",
           duration: 3000,
           isClosable: true,
@@ -681,7 +683,7 @@ function OB_Wing() {
               restoredToastShownRef.current = true;
               toast({
                 title: "Draft Restored",
-                description: "📋 Draft restored from your last session.",
+                description: "Draft restored from your last session.",
                 status: "info",
                 duration: 3000,
                 isClosable: true,
@@ -1021,7 +1023,7 @@ function OB_Wing() {
                               className="w-8 h-8 flex items-center justify-center text-xs text-red-500 hover:text-red-700 hover:bg-red-50 rounded transition-colors mt-0.5"
                               title="Remove row"
                             >
-                              ✕
+                              <X className="w-3.5 h-3.5" />
                             </button>
                           </div>
                         );})}
@@ -1578,11 +1580,15 @@ function OB_Wing() {
                                     const val = safeRow[`col_${cIdx}`];
                                     return (
                                       <td key={cIdx} className="px-3 py-2 text-slate-700">
-                                        {typeof val === "boolean"
-                                          ? val
-                                            ? "✔️"
-                                            : "—"
-                                          : val || "—"}
+                                        {typeof val === "boolean" ? (
+                                          val ? (
+                                            <Check className="w-4 h-4 text-emerald-700 inline-block" />
+                                          ) : (
+                                            "—"
+                                          )
+                                        ) : (
+                                          val || "—"
+                                        )}
                                       </td>
                                     );
                                   })}

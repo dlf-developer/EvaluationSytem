@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 const Activity = require("../models/Activity");
 const ActivityTwo = require("../models/SecoundActivity");
+const { isSuperadmin, isObserverOrAdmin } = require("../utils/securityHelpers");
 
 const getRecentActivities = async (req, res) => {
   try {
@@ -82,7 +83,11 @@ const getRecentActivitiesModal = async (req, res) => {
   try {
     const { fromNo } = req.query || {};
     const filter = fromNo ? { fromNo } : {};
-    const activities = await ActivityTwo.find(filter).populate("reciverId senderId");
+    if (!isSuperadmin(req.user)) {
+      const userId = req.user?.id;
+      filter.$or = [{ reciverId: userId }, { senderId: userId }];
+    }
+    const activities = await ActivityTwo.find(filter).populate("reciverId senderId", "-password -mobile");
     res.status(200).json({ success: true, activities });
   } catch (error) {
     res.status(500).json({ success: false, error: error.message });
@@ -96,6 +101,9 @@ const getSingleActivitiesModalById = async (req, res) => {
     const id = req.params.id;
     if (!id || !mongoose.Types.ObjectId.isValid(id)) {
       return res.status(400).json({ success: false, message: "Invalid ID" });
+    }
+    if (String(id) !== String(req.user?.id) && !isObserverOrAdmin(req.user)) {
+      return res.status(403).json({ success: false, message: "Access denied." });
     }
 
     let filter = {};

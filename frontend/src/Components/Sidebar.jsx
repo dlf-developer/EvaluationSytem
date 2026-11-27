@@ -207,7 +207,7 @@ function Sidebar({ collapsed, onCloseDrawer }) {
             justifyContent="center"
             boxShadow={isCute ? "0 4px 12px rgba(244, 114, 182, 0.4)" : undefined}
           >
-            {isCute ? <span className="text-sm">💖</span> : <Layers size={18} color="white" />}
+            {isCute ? <Sparkles size={18} color="white" /> : <Layers size={18} color="white" />}
           </Box>
           {!collapsed && (
             <Box>
@@ -219,7 +219,7 @@ function Sidebar({ collapsed, onCloseDrawer }) {
                 fontSize={isCute ? "md" : "lg"}
                 lineHeight="1"
               >
-                {isCute ? "SoftGirl CEO 💖" : "SchoolPortal"}
+                {isCute ? "SoftGirl CEO" : "SchoolPortal"}
               </Heading>
               {isCute && (
                 <Text
@@ -230,7 +230,7 @@ function Sidebar({ collapsed, onCloseDrawer }) {
                   textTransform="uppercase"
                   mt={1}
                 >
-                  Soft Life Suite ✨
+                  Soft Life Suite
                 </Text>
               )}
             </Box>

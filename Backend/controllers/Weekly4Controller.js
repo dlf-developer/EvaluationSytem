@@ -6,6 +6,7 @@ const Weekly4Form = require("../models/Weekly4Form");
 const sendEmail = require("../utils/emailService");
 const { formInitiatedEmail, formCompletedEmail, reminderEmail } = require("../utils/emailTemplates");
 const { recordAuditLog, calculateDiff } = require("../utils/auditLogger");
+const { escapeRegex, hasParticipantAccess } = require("../utils/securityHelpers");
 
 // Helper to strip non-hex characters (e.g. trailing period from copied links)
 const cleanId = (id) => (id ? id.toString().trim().replace(/[^a-f\d]/gi, "") : "");
@@ -285,7 +286,7 @@ const buildWeekly4QueryAndPaginate = async (req, baseCondition = {}) => {
       .filter(Boolean);
     if (terms.length > 0) {
       const userConditions = terms.map((term) => ({
-        name: { $regex: term, $options: "i" },
+        name: { $regex: escapeRegex(term), $options: "i" },
       }));
       const matchedUsers = await User.find({ $or: userConditions }, "_id").lean();
       const matchedIds = matchedUsers.map((u) => u._id);
@@ -300,7 +301,7 @@ const buildWeekly4QueryAndPaginate = async (req, baseCondition = {}) => {
       .filter(Boolean);
     if (terms.length > 0) {
       const userConditions = terms.map((term) => ({
-        name: { $regex: term, $options: "i" },
+        name: { $regex: escapeRegex(term), $options: "i" },
       }));
       const matchedUsers = await User.find({ $or: userConditions }, "_id").lean();
       const matchedIds = matchedUsers.map((u) => u._id);
@@ -322,7 +323,7 @@ const buildWeekly4QueryAndPaginate = async (req, baseCondition = {}) => {
       .filter(Boolean);
     if (searchTerms.length > 0) {
       const userConditions = searchTerms.map((term) => ({
-        name: { $regex: term, $options: "i" },
+        name: { $regex: escapeRegex(term), $options: "i" },
       }));
       const matchedUsers = await User.find(
         { $or: userConditions },
@@ -458,6 +459,9 @@ exports.getWeekly4FormById = async (req, res) => {
       return res
         .status(404)
         .json({ success: false, message: "Form not found" });
+    }
+    if (!hasParticipantAccess(form, req.user, ["teacherId", "coordinatorID", "userId", "isInitiated.Observer"], true)) {
+      return res.status(403).json({ success: false, message: "Access denied." });
     }
     res.status(200).json({ success: true, form });
   } catch (error) {
@@ -783,7 +787,7 @@ exports.ReminderFormFour = async (req, res) => {
 
     // Check if receiverEmail exists before sending
     if (!receiverEmail) {
-      console.error("❌ No valid receiver email found.");
+      console.error("No valid receiver email found.");
       return res.status(400).json({ message: "Receiver email is missing" });
     }
 
