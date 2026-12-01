@@ -4,6 +4,8 @@ const sendEmail = require("../utils/emailService");
 const Form1 = require("../models/Form1");
 const Notification = require("../models/notification");
 const Activity = require("../models/Activity");
+const { isValidObjectId, hasParticipantAccess } = require("../utils/securityHelpers");
+const { mergeForm1Section } = require("../utils/formOneHelper");
 
 // Create Form
 exports.createForm = async (req, res) => {
@@ -204,9 +206,8 @@ exports.EditUpdate = async (req, res) => {
   const formId = req.params.id;
   const userId = req?.user?.id;
 
-  // Validate form ID
-  if (!formId) {
-    return res.status(400).json({ message: "Form ID is required" });
+  if (!isValidObjectId(formId)) {
+    return res.status(400).json({ message: "Valid Form ID is required", success: false });
   }
 
   try {
@@ -214,7 +215,7 @@ exports.EditUpdate = async (req, res) => {
 
     // Check if at least one update field is provided
     if (!observerForm && !teacherForm) {
-      return res.status(400).json({ message: "No update data provided" });
+      return res.status(400).json({ message: "No update data provided", success: false });
     }
 
     const existingForm = await Form1.findById(formId);
@@ -224,61 +225,27 @@ exports.EditUpdate = async (req, res) => {
         .json({ message: "Form not found", success: false });
     }
 
-    // Helper to calculate score and valid questions count
-    const computeScores = (formDataObj) => {
-      let score = 0;
-      let outOf = 0;
-      const validOptions = ["Yes", "No", "Sometimes"];
-      if (formDataObj && typeof formDataObj === "object") {
-        Object.entries(formDataObj).forEach(([k, v]) => {
-          if (
-            k !== "_id" &&
-            k !== "totalScore" &&
-            k !== "OutOf" &&
-            k !== "ObservationDates" &&
-            k !== "selfEvaluationScore"
-          ) {
-            if (v === "Yes") score += 1;
-            else if (v === "Sometimes") score += 0.5;
-            if (validOptions.includes(v)) outOf += 1;
-          }
-        });
-      }
-      return { score, outOf };
-    };
-
-    const mergeAndScore = (existingDoc, incomingData) => {
-      const existing = existingDoc
-        ? existingDoc.toObject
-          ? existingDoc.toObject()
-          : existingDoc
-        : {};
-      const merged = { ...existing, ...(incomingData || {}) };
-      delete merged._id;
-      delete merged.selfEvaluationScore;
-      const { score, outOf } = computeScores(merged);
-      merged.totalScore = score;
-      merged.OutOf = outOf;
-      return merged;
-    };
+    if (!hasParticipantAccess(existingForm, req.user, ["teacherID", "coordinatorID", "userId"], true)) {
+      return res.status(403).json({ message: "You do not have permission to update this form.", success: false });
+    }
 
     let processedObserver = null;
     if (observerForm && typeof observerForm === "object") {
-      processedObserver = mergeAndScore(existingForm.observerForm, observerForm);
+      processedObserver = mergeForm1Section(existingForm.observerForm, observerForm);
     }
 
     let processedTeacher = null;
     if (teacherForm && typeof teacherForm === "object") {
-      processedTeacher = mergeAndScore(existingForm.teacherForm, teacherForm);
+      processedTeacher = mergeForm1Section(existingForm.teacherForm, teacherForm);
     }
 
     // Find and update the form, marking evaluation complete when answered questions exist
     const updateData = {
-      ...(processedObserver && { observerForm: processedObserver }),
-      ...(processedTeacher && { teacherForm: processedTeacher }),
+      ...(processedObserver && { observerForm: processedObserver.merged }),
+      ...(processedTeacher && { teacherForm: processedTeacher.merged }),
     };
 
-    if (processedObserver && processedObserver.OutOf > 0) {
+    if (processedObserver && processedObserver.answeredCount > 0) {
       updateData.isCoordinatorComplete = true;
       updateData.isDraft = false;
       updateData.currentStep = 3;
@@ -287,7 +254,7 @@ exports.EditUpdate = async (req, res) => {
       }
     }
 
-    if (processedTeacher && processedTeacher.OutOf > 0) {
+    if (processedTeacher && processedTeacher.answeredCount > 0) {
       updateData.isTeacherComplete = true;
       updateData.isDraft = false;
       if (!existingForm.TeacherSubmissionDate) {
@@ -306,23 +273,27 @@ exports.EditUpdate = async (req, res) => {
         .json({ message: "Form not found", success: false });
     }
 
-    const newActivity = await Activity.findOneAndUpdate(
-      {
-        userId,
-        "form1.router": `fortnightly-monitor/update/id`,
-      },
-      {
-        $set: {
-          title: "Fortnightly Monitor",
-          "form1.message": "Fortnightly Monitor Form edit successfully",
-          updatedAt: new Date(),
+    try {
+      await Activity.findOneAndUpdate(
+        {
+          userId,
+          "form1.router": `fortnightly-monitor/update/id`,
         },
-      },
-      {
-        new: true, // Return the updated document
-        upsert: true, // Create a new entry if not found
-      },
-    );
+        {
+          $set: {
+            title: "Fortnightly Monitor",
+            "form1.message": "Fortnightly Monitor Form edit successfully",
+            updatedAt: new Date(),
+          },
+        },
+        {
+          new: true,
+          upsert: true,
+        },
+      );
+    } catch (actErr) {
+      console.error("Non-fatal Activity update error:", actErr.message);
+    }
 
     // Send a success response
     res.status(200).json({

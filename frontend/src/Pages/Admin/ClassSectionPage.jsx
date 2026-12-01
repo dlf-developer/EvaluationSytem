@@ -1,11 +1,6 @@
 import React, { useEffect, useState, useMemo } from "react";
-import { Form, Input, Button, message, Spin, Modal } from "../../Components/UI";
-import {
-  DeleteFilled,
-  EditOutlined,
-  MinusCircleOutlined,
-  PlusOutlined,
-} from "../../Components/UI/Icons";
+import { Form, Input, Button, Select, message, Spin, Modal } from "../../Components/UI";
+import { Pencil, Plus, Save, X } from "lucide-react";
 import {
   CReateClassSection,
   deleteCreateClassSection,
@@ -13,19 +8,135 @@ import {
   updateCreateClassSection,
 } from "../../redux/userSlice";
 import { useDispatch } from "react-redux";
-import { Box, Flex, Heading, Text, Stack, Tag } from "@chakra-ui/react";
+import { Box, Flex, Heading } from "@chakra-ui/react";
 import SmartTable from "../../Components/SmartTable";
 import { getClassSectionColumns } from "../../Components/SmartTable/tableColumns";
+
+const extractItemName = (item) =>
+  typeof item === "string" ? item.trim() : String(item?.name || "").trim();
+
+const dedupeStrings = (items = []) => {
+  const seen = new Set();
+  const result = [];
+  items.forEach((raw) => {
+    const cleaned = extractItemName(raw);
+    if (!cleaned) return;
+    const key = cleaned.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      result.push(cleaned);
+    }
+  });
+  return result;
+};
+
+/**
+ * Simple, clutter-free input + Add button with removable pills underneath.
+ */
+function SimpleTagInput({
+  value = [],
+  onChange,
+  placeholder = "Enter name",
+  tone = "stone",
+}) {
+  const [draft, setDraft] = useState("");
+  const items = useMemo(() => (Array.isArray(value) ? value : []), [value]);
+  const isEmerald = tone === "emerald";
+
+  const commitTokens = (rawText) => {
+    const tokens = String(rawText || "")
+      .split(/[,\n]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (tokens.length === 0) return;
+
+    const existingKeys = new Set(items.map((item) => item.toLowerCase()));
+    const next = [...items];
+    tokens.forEach((token) => {
+      const key = token.toLowerCase();
+      if (!existingKeys.has(key)) {
+        existingKeys.add(key);
+        next.push(token);
+      }
+    });
+    onChange?.(next);
+    setDraft("");
+  };
+
+  const handleKeyDown = (e) => {
+    if (e.nativeEvent?.isComposing) return;
+    if (e.key === "Enter" || e.key === ",") {
+      e.preventDefault();
+      if (draft.trim()) {
+        commitTokens(draft);
+      }
+    }
+  };
+
+  return (
+    <div>
+      <div className="flex items-center gap-2">
+        <Input
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={handleKeyDown}
+          onBlur={() => {
+            if (draft.trim()) {
+              commitTokens(draft);
+            }
+          }}
+          placeholder={placeholder}
+        />
+        <Button
+          type="default"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => commitTokens(draft)}
+          disabled={!draft.trim()}
+          size="middle"
+          className="shrink-0"
+        >
+          Add
+        </Button>
+      </div>
+
+      {items.length > 0 && (
+        <div className="flex flex-wrap gap-1.5 mt-2.5">
+          {items.map((item, idx) => (
+            <span
+              key={`${item}-${idx}`}
+              className={`inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-md text-xs font-medium border ${
+                isEmerald
+                  ? "bg-[#4A6741]/10 text-[#1a4d2e] border-[#4A6741]/25"
+                  : "bg-[#F5F0E8] text-[#2D2A26] border-[#E5DFD3]"
+              }`}
+            >
+              <span>{item}</span>
+              <button
+                type="button"
+                onClick={() => onChange?.(items.filter((_, i) => i !== idx))}
+                aria-label={`Remove ${item}`}
+                style={{ transform: "none" }}
+                className="inline-flex h-4 w-4 items-center justify-center rounded text-stone-400 hover:bg-stone-200/70 hover:text-stone-700 focus:outline-none"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 function ClassSectionPage() {
   const [newData, setNewData] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
-  const [isUpdating, setIsUpdating] = useState(false);
-  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState(null);
+  const [copySourceId, setCopySourceId] = useState(undefined);
 
   const [form] = Form.useForm();
-  const [editForm] = Form.useForm();
   const dispatch = useDispatch();
 
   const fetchClassData = async () => {
@@ -34,7 +145,7 @@ function ClassSectionPage() {
       const res = await dispatch(getCreateClassSection());
       if (res?.payload?.success) {
         setNewData(
-          res?.payload?.classDetails.sort(
+          [...(res?.payload?.classDetails || [])].sort(
             (a, b) => new Date(b.createdAt) - new Date(a.createdAt)
           )
         );
@@ -52,72 +163,115 @@ function ClassSectionPage() {
     fetchClassData();
   }, []);
 
-  const handleSubmit = async (values) => {
-    const data = {
-      className: values.className,
-      sections: values.sections.map((name) => ({ name })),
-      subjects: values.subjects.map((name) => ({ name })),
-    };
-    try {
-      const response = await dispatch(CReateClassSection(data));
-      if (response?.payload?.success) {
-        message.success(response.payload.message || "Class created successfully!");
-        fetchClassData();
-        form.resetFields();
-      } else {
-        message.error(response?.payload?.message || "Failed to create class.");
-      }
-    } catch {
-      message.error("An error occurred.");
-    }
-  };
+  const copyOptions = useMemo(
+    () =>
+      newData.map((cls) => ({
+        value: cls._id,
+        label: cls.className,
+      })),
+    [newData]
+  );
 
-  const handleEdit = (record) => {
-    setEditingRecord(record);
-    editForm.setFieldsValue({
-      className: record.className || "",
-      sections: (record.sections || []).map((s) => s.name || s),
-      subjects: (record.subjects || []).map((s) => s.name || s),
+  const openCreateModal = () => {
+    setEditingRecord(null);
+    setCopySourceId(undefined);
+    form.setFieldsValue({
+      className: "",
+      sections: [],
+      subjects: [],
     });
-    setIsEditModalOpen(true);
+    setIsModalOpen(true);
   };
 
-  const handleUpdateSubmit = async (values) => {
-    if (!editingRecord?._id) return;
-    setIsUpdating(true);
+  const openEditModal = (record) => {
+    setEditingRecord(record);
+    setCopySourceId(undefined);
+    form.setFieldsValue({
+      className: record.className || "",
+      sections: dedupeStrings(record.sections || []),
+      subjects: dedupeStrings(record.subjects || []),
+    });
+    setIsModalOpen(true);
+  };
+
+  const closeModal = () => {
+    if (isSubmitting) return;
+    setIsModalOpen(false);
+    setEditingRecord(null);
+    setCopySourceId(undefined);
+    form.resetFields();
+  };
+
+  const handleCopyFromClass = (selectedId) => {
+    setCopySourceId(selectedId);
+    if (!selectedId) return;
+    const source = newData.find((c) => c._id === selectedId);
+    if (!source) return;
+    form.setFieldsValue({
+      sections: dedupeStrings(source.sections || []),
+      subjects: dedupeStrings(source.subjects || []),
+    });
+  };
+
+  const handleModalSubmit = async (values) => {
+    if (isSubmitting) return;
+    const sections = dedupeStrings(values.sections || []);
+    const subjects = dedupeStrings(values.subjects || []);
+
+    if (sections.length === 0) {
+      message.warning("Please add at least one section.");
+      return;
+    }
+    if (subjects.length === 0) {
+      message.warning("Please add at least one subject.");
+      return;
+    }
+
+    setIsSubmitting(true);
     const data = {
-      className: values.className,
-      sections: (values.sections || []).map((name) => ({
-        name: typeof name === "string" ? name.trim() : name?.name || "",
-      })),
-      subjects: (values.subjects || []).map((name) => ({
-        name: typeof name === "string" ? name.trim() : name?.name || "",
-      })),
+      className: String(values.className || "").trim(),
+      sections: sections.map((name) => ({ name })),
+      subjects: subjects.map((name) => ({ name })),
     };
+
     try {
-      const res = await dispatch(
-        updateCreateClassSection({ id: editingRecord._id, data })
-      ).unwrap();
-      if (res?.success) {
-        message.success(res.message || "Class updated successfully!");
-        setIsEditModalOpen(false);
-        editForm.resetFields();
-        fetchClassData();
+      if (editingRecord?._id) {
+        const res = await dispatch(
+          updateCreateClassSection({ id: editingRecord._id, data })
+        ).unwrap();
+        if (res?.success) {
+          message.success(res.message || "Class updated successfully.");
+          setIsModalOpen(false);
+          setEditingRecord(null);
+          form.resetFields();
+          fetchClassData();
+        } else {
+          message.error(res?.message || "Failed to update class.");
+        }
       } else {
-        message.error(res?.message || "Failed to update class.");
+        const response = await dispatch(CReateClassSection(data));
+        if (response?.payload?.success) {
+          message.success(response.payload.message || "Class created successfully.");
+          setIsModalOpen(false);
+          form.resetFields();
+          setCopySourceId(undefined);
+          fetchClassData();
+        } else {
+          message.error(response?.payload?.message || "Failed to create class.");
+        }
       }
     } catch (err) {
-      message.error(err?.message || "An error occurred while updating class.");
+      message.error(err?.message || "An error occurred. Please try again.");
     } finally {
-      setIsUpdating(false);
+      setIsSubmitting(false);
     }
   };
 
   const deleteClass = (record) => {
     Modal.confirm({
-      title: `Are you sure you want to delete "${record?.className}"?`,
-      content: "This will remove the class along with all its sections and subjects. This action cannot be undone.",
-      okText: "Yes, Delete",
+      title: `Delete "${record?.className}"?`,
+      content: "This will remove the class along with its sections and subjects.",
+      okText: "Delete",
       okType: "danger",
       cancelText: "Cancel",
       onOk: async () => {
@@ -133,374 +287,155 @@ function ClassSectionPage() {
   };
 
   const columns = useMemo(
-    () => getClassSectionColumns({ onEdit: handleEdit, onDelete: deleteClass }),
+    () =>
+      getClassSectionColumns({
+        onEdit: openEditModal,
+        onDelete: deleteClass,
+      }),
     [newData]
   );
 
+  const isEditing = Boolean(editingRecord?._id);
+
   return (
-    <Box p={{ base: 4, md: 8 }} minH="calc(100vh - 72px)">
+    <Box p={{ base: 4, md: 7 }} minH="calc(100vh - 72px)">
       {isLoading && (
         <Flex
           justify="center"
           align="center"
           position="fixed"
-          top={0}
-          left={0}
-          right={0}
-          bottom={0}
-          bg="rgba(255,255,255,0.7)"
-          zIndex={9999}
+          top="0"
+          left="0"
+          w="100vw"
+          h="100vh"
+          bg="rgba(255, 255, 255, 0.72)"
+          zIndex="9999"
         >
           <Spin size="large" />
         </Flex>
       )}
 
-      <Box mb={6}>
-        <Heading size="lg" color="gray.800" mb={1}>
+      {/* Clean Symmetric Header */}
+      <div className="flex items-center justify-between gap-4 mb-5">
+        <Heading
+          as="h1"
+          fontSize={{ base: "xl", md: "2xl" }}
+          fontWeight="700"
+          color="#2D2A26"
+          letterSpacing="-0.015em"
+        >
           Class & Sections Management
         </Heading>
-        <Text color="gray.500">
-          Create and manage classes, add new sections, and edit subjects.
-        </Text>
-      </Box>
 
-      <Stack direction={{ base: "column", xl: "row" }} spacing={8} align="flex-start">
-        {/* Creation Form */}
-        <Box
-          flex="1"
-          bg="white"
-          borderRadius="2xl"
-          boxShadow="sm"
-          borderWidth="1px"
-          borderColor="gray.100"
-          p={6}
-          w="100%"
+        <Button
+          type="primary"
+          icon={<Plus className="w-4 h-4" />}
+          onClick={openCreateModal}
+          size="middle"
         >
-          <Heading size="md" mb={6} color="gray.700">
-            Create Class
-          </Heading>
-          <Form
-            form={form}
-            name="class_section_form"
-            onFinish={handleSubmit}
-            autoComplete="off"
-            layout="vertical"
-          >
-            <Form.Item
-              label={<Text as="span" display="inline" fontWeight="500">Class Name</Text>}
-              name="className"
-              rules={[{ required: true, message: "Please enter the class name" }]}
-            >
-              <Input placeholder="Enter class name (e.g. Class 10)" size="large" />
-            </Form.Item>
+          Add Class
+        </Button>
+      </div>
 
-            <Flex gap={4} direction={{ base: "column", md: "row" }}>
-              <Box flex="1">
-                <Text fontWeight="500" mb={2}>
-                  Sections
-                </Text>
-                <Form.List
-                  name="sections"
-                  rules={[
-                    {
-                      validator: async (_, s) =>
-                        !s || s.length < 1
-                          ? Promise.reject(new Error("At least one section is required"))
-                          : undefined,
-                    },
-                  ]}
-                >
-                  {(fields, { add, remove }) => (
-                    <>
-                      {fields.map(({ key, name, fieldKey, ...rest }) => (
-                        <Flex key={key} mb={2} align="center" gap={2}>
-                          <Form.Item
-                            {...rest}
-                            name={[name]}
-                            fieldKey={[fieldKey]}
-                            noStyle
-                            rules={[{ required: true, message: "Required" }]}
-                          >
-                            <Input placeholder="Section" />
-                          </Form.Item>
-                          <MinusCircleOutlined
-                            style={{ color: "red", cursor: "pointer" }}
-                            onClick={() => remove(name)}
-                          />
-                        </Flex>
-                      ))}
-                      <Form.Item>
-                        <Button
-                          type="dashed"
-                          onClick={() => add()}
-                          block
-                          icon={<PlusOutlined />}
-                        >
-                          Add Section
-                        </Button>
-                      </Form.Item>
-                    </>
-                  )}
-                </Form.List>
-              </Box>
+      {/* Full-Width Table */}
+      <SmartTable
+        title="Existing Classes"
+        columns={columns}
+        data={newData}
+        loading={isLoading}
+        rowKey="_id"
+        pageSize={10}
+      />
 
-              <Box flex="1">
-                <Text fontWeight="500" mb={2}>
-                  Subjects
-                </Text>
-                <Form.List
-                  name="subjects"
-                  rules={[
-                    {
-                      validator: async (_, s) =>
-                        !s || s.length < 1
-                          ? Promise.reject(new Error("At least one subject is required"))
-                          : undefined,
-                    },
-                  ]}
-                >
-                  {(fields, { add, remove }) => (
-                    <>
-                      {fields.map(({ key, name, fieldKey, ...rest }) => (
-                        <Flex key={key} mb={2} align="center" gap={2}>
-                          <Form.Item
-                            {...rest}
-                            name={[name]}
-                            fieldKey={[fieldKey]}
-                            noStyle
-                            rules={[{ required: true, message: "Required" }]}
-                          >
-                            <Input placeholder="Subject" />
-                          </Form.Item>
-                          <MinusCircleOutlined
-                            style={{ color: "red", cursor: "pointer" }}
-                            onClick={() => remove(name)}
-                          />
-                        </Flex>
-                      ))}
-                      <Form.Item>
-                        <Button
-                          type="dashed"
-                          onClick={() => add()}
-                          block
-                          icon={<PlusOutlined />}
-                        >
-                          Add Subject
-                        </Button>
-                      </Form.Item>
-                    </>
-                  )}
-                </Form.List>
-              </Box>
-            </Flex>
-
-            <Form.Item mb={0} mt={4}>
-              <Button
-                type="primary"
-                onClick={() => form.submit()}
-                style={{
-                  width: "100%",
-                  height: "44px",
-                  borderRadius: "12px",
-                  background: "#1a4d2e",
-                  borderColor: "#1a4d2e",
-                  fontWeight: "600",
-                }}
-              >
-                Create Class
-              </Button>
-            </Form.Item>
-          </Form>
-        </Box>
-
-        {/* Table */}
-        <Box flex="2" w="100%">
-          <SmartTable
-            title="Existing Classes"
-            columns={columns}
-            data={newData}
-            loading={isLoading}
-            rowKey={(r) => r._id || r.id}
-            pageSize={10}
-          />
-        </Box>
-      </Stack>
-
-      {/* Edit Class Modal */}
+      {/* Unified Create / Edit Class Modal */}
       <Modal
-        title={
-          <Box pb={2} borderBottom="1px solid" borderColor="gray.100">
-            <Heading size="md" color="gray.800">
-              Edit Class: {editingRecord?.className}
-            </Heading>
-            <Text fontSize="xs" color="gray.500" mt={1}>
-              Modify class name, add or edit sections and subjects below.
-            </Text>
-          </Box>
-        }
-        open={isEditModalOpen}
-        onCancel={() => {
-          setIsEditModalOpen(false);
-          editForm.resetFields();
-        }}
-        footer={null}
-        width={720}
+        open={isModalOpen}
+        onCancel={closeModal}
+        centered
+        width={540}
         destroyOnClose
-      >
-        <Form
-          form={editForm}
-          name="edit_class_section_form"
-          onFinish={handleUpdateSubmit}
-          autoComplete="off"
-          layout="vertical"
-          style={{ marginTop: "16px" }}
-        >
-          <Form.Item
-            label={<Text as="span" display="inline" fontWeight="600" color="gray.700">Class Name</Text>}
-            name="className"
-            rules={[{ required: true, message: "Please enter the class name" }]}
-          >
-            <Input placeholder="Enter class name" size="large" />
-          </Form.Item>
-
-          <Flex gap={4} direction={{ base: "column", md: "row" }} mt={4}>
-            {/* Edit Sections */}
-            <Box flex="1" p={4} bg="blue.50" borderRadius="xl" border="1px solid" borderColor="blue.100">
-              <Flex justify="space-between" align="center" mb={3}>
-                <Text fontWeight="600" color="blue.800" fontSize="sm">
-                  Sections
-                </Text>
-                <Tag size="sm" colorScheme="blue" variant="subtle" borderRadius="full">
-                  Add / Edit Sections
-                </Tag>
-              </Flex>
-              <Form.List
-                name="sections"
-                rules={[
-                  {
-                    validator: async (_, s) =>
-                      !s || s.length < 1
-                        ? Promise.reject(new Error("At least one section is required"))
-                        : undefined,
-                  },
-                ]}
-              >
-                {(fields, { add, remove }) => (
-                  <>
-                    <Box maxH="280px" overflowY="auto" pr={1}>
-                      {fields.map(({ key, name, fieldKey, ...rest }) => (
-                        <Flex key={key} mb={2} align="center" gap={2}>
-                          <Form.Item
-                            {...rest}
-                            name={[name]}
-                            fieldKey={[fieldKey]}
-                            noStyle
-                            rules={[{ required: true, message: "Required" }]}
-                          >
-                            <Input placeholder="Section name (e.g. A, B)" />
-                          </Form.Item>
-                          <MinusCircleOutlined
-                            style={{ color: "#e53e3e", cursor: "pointer", fontSize: "16px" }}
-                            onClick={() => remove(name)}
-                          />
-                        </Flex>
-                      ))}
-                    </Box>
-                    <Form.Item mb={0} mt={2}>
-                      <Button
-                        type="dashed"
-                        onClick={() => add()}
-                        block
-                        icon={<PlusOutlined />}
-                        style={{ borderColor: "#3182ce", color: "#3182ce" }}
-                      >
-                        Add Section
-                      </Button>
-                    </Form.Item>
-                  </>
-                )}
-              </Form.List>
-            </Box>
-
-            {/* Edit Subjects */}
-            <Box flex="1" p={4} bg="green.50" borderRadius="xl" border="1px solid" borderColor="green.100">
-              <Flex justify="space-between" align="center" mb={3}>
-                <Text fontWeight="600" color="green.800" fontSize="sm">
-                  Subjects
-                </Text>
-                <Tag size="sm" colorScheme="green" variant="subtle" borderRadius="full">
-                  Add / Edit Subjects
-                </Tag>
-              </Flex>
-              <Form.List
-                name="subjects"
-                rules={[
-                  {
-                    validator: async (_, s) =>
-                      !s || s.length < 1
-                        ? Promise.reject(new Error("At least one subject is required"))
-                        : undefined,
-                  },
-                ]}
-              >
-                {(fields, { add, remove }) => (
-                  <>
-                    <Box maxH="280px" overflowY="auto" pr={1}>
-                      {fields.map(({ key, name, fieldKey, ...rest }) => (
-                        <Flex key={key} mb={2} align="center" gap={2}>
-                          <Form.Item
-                            {...rest}
-                            name={[name]}
-                            fieldKey={[fieldKey]}
-                            noStyle
-                            rules={[{ required: true, message: "Required" }]}
-                          >
-                            <Input placeholder="Subject name (e.g. English, Math)" />
-                          </Form.Item>
-                          <MinusCircleOutlined
-                            style={{ color: "#e53e3e", cursor: "pointer", fontSize: "16px" }}
-                            onClick={() => remove(name)}
-                          />
-                        </Flex>
-                      ))}
-                    </Box>
-                    <Form.Item mb={0} mt={2}>
-                      <Button
-                        type="dashed"
-                        onClick={() => add()}
-                        block
-                        icon={<PlusOutlined />}
-                        style={{ borderColor: "#38a169", color: "#38a169" }}
-                      >
-                        Add Subject
-                      </Button>
-                    </Form.Item>
-                  </>
-                )}
-              </Form.List>
-            </Box>
-          </Flex>
-
-          <Flex justify="flex-end" gap={3} mt={6} pt={4} borderTop="1px solid" borderColor="gray.100">
-            <Button
-              onClick={() => {
-                setIsEditModalOpen(false);
-                editForm.resetFields();
-              }}
-              size="large"
-            >
+        title={
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-[#4A6741]/10 text-[#1a4d2e] flex items-center justify-center shrink-0">
+              {isEditing ? (
+                <Pencil className="w-4 h-4" />
+              ) : (
+                <Plus className="w-4 h-4" />
+              )}
+            </div>
+            <span className="text-base font-bold text-[#2D2A26]">
+              {isEditing ? "Edit Class" : "Add Class"}
+            </span>
+          </div>
+        }
+        footer={
+          <div className="flex items-center justify-end gap-2.5 w-full">
+            <Button onClick={closeModal} disabled={isSubmitting} size="middle">
               Cancel
             </Button>
             <Button
               type="primary"
-              onClick={() => editForm.submit()}
-              loading={isUpdating}
-              size="large"
-              style={{ background: "#1a4d2e", borderColor: "#1a4d2e" }}
+              icon={isEditing ? <Save className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+              loading={isSubmitting}
+              disabled={isSubmitting}
+              onClick={() => form.submit()}
+              size="middle"
             >
-              Save Changes
+              {isEditing ? "Save Changes" : "Create Class"}
             </Button>
-          </Flex>
+          </div>
+        }
+      >
+        <Form
+          form={form}
+          layout="vertical"
+          onFinish={handleModalSubmit}
+          initialValues={{ className: "", sections: [], subjects: [] }}
+          className="pt-1"
+        >
+          <div
+            className={`grid grid-cols-1 ${
+              !isEditing && copyOptions.length > 0 ? "sm:grid-cols-2" : ""
+            } gap-x-4`}
+          >
+            <Form.Item
+              label="Class Name"
+              name="className"
+              rules={[{ required: true, message: "Please enter a class name" }]}
+            >
+              <Input placeholder="e.g. Class 10" />
+            </Form.Item>
+
+            {!isEditing && copyOptions.length > 0 && (
+              <Form.Item label="Copy From Class">
+                <Select
+                  showSearch
+                  allowClear
+                  optionFilterProp="label"
+                  placeholder="Optional"
+                  value={copySourceId}
+                  onChange={handleCopyFromClass}
+                  options={copyOptions}
+                />
+              </Form.Item>
+            )}
+          </div>
+
+          <Form.Item
+            name="sections"
+            label="Sections"
+            rules={[{ required: true, message: "Add at least one section" }]}
+          >
+            <SimpleTagInput placeholder="e.g. Lily, A" tone="stone" />
+          </Form.Item>
+
+          <Form.Item
+            name="subjects"
+            label="Subjects"
+            rules={[{ required: true, message: "Add at least one subject" }]}
+          >
+            <SimpleTagInput placeholder="e.g. English, Maths" tone="emerald" />
+          </Form.Item>
         </Form>
       </Modal>
     </Box>

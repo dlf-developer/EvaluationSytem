@@ -26,9 +26,13 @@ export const GetSingleFormsOne = createAsyncThunk('GetSingleFormsOne', async (pa
   return response.data;
 });
 
-export const GetSingleFormComplete = createAsyncThunk('GetSingleFormComplete', async (payload) => {
-  const response = await axiosInstanceToken.put(`/form/fortnightly-monitor/${payload.id}`, payload.data);
-  return response.data;
+export const GetSingleFormComplete = createAsyncThunk('GetSingleFormComplete', async (payload, { rejectWithValue }) => {
+  try {
+    const response = await axiosInstanceToken.put(`/form/fortnightly-monitor/${payload.id}`, payload.data);
+    return response.data;
+  } catch (err) {
+    return rejectWithValue(err?.response?.data || { message: err?.message || 'Submission failed' });
+  }
 });
 
 export const GetTodoForms = createAsyncThunk('GetTodoForms', async (payload) => {
@@ -41,9 +45,13 @@ export const FormInitiationAction = createAsyncThunk('FormInitiationAction', asy
   return response.data;
 });
 
-export const EditUpdate = createAsyncThunk('EditUpdate', async (payload) => {
-  const response = await axiosInstanceToken.put(`/form/fortnightly-monitor/update/${payload?.id}`, payload?.data);
-  return response.data;
+export const EditUpdate = createAsyncThunk('EditUpdate', async (payload, { rejectWithValue }) => {
+  try {
+    const response = await axiosInstanceToken.put(`/form/fortnightly-monitor/update/${payload?.id}`, payload?.data);
+    return response.data;
+  } catch (err) {
+    return rejectWithValue(err?.response?.data || { message: err?.message || 'Update failed' });
+  }
 });
 
 export const GetAllFormsForAdmin = createAsyncThunk('GetAllFormsForAdmin', async (params = {}) => {

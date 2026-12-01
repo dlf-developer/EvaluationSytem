@@ -174,6 +174,24 @@ describe("Fortnightly Monitor fixes", () => {
     expect(mockNavigate).not.toHaveBeenCalled();
   });
 
+  test("OB_FortnightlyMonitorEdit renders safely when isTeacherComplete is true but teacherForm is null", async () => {
+    mockDispatch.mockImplementation(() =>
+      Promise.resolve({
+        payload: {
+          _id: "form123",
+          createdAt: "2026-11-20T00:00:00.000Z",
+          teacherForm: null,
+          observerForm: { classCleanliness: "Yes" },
+          isTeacherComplete: true,
+          isCoordinatorComplete: false,
+        },
+      })
+    );
+
+    render(<OB_FortnightlyMonitorEdit />);
+    expect(await screen.findByText(/Fortnightly Monitor Evaluation/i)).toBeInTheDocument();
+  });
+
   test("FortnightlyMonitorEdit navigates to report on successful submit", async () => {
     mockDispatch.mockImplementation(() =>
       Promise.resolve({

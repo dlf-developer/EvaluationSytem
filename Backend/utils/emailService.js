@@ -21,6 +21,7 @@ const getGraphAccessToken = async (clientId, clientSecret, tenantId) => {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: data,
+    signal: AbortSignal.timeout(10000),
   });
   const tokenData = await tokenRes.json();
 
@@ -85,6 +86,7 @@ const sendEmail = async (to, subject, text) => {
           "Content-Type": "application/json",
         },
         body: JSON.stringify(mailData),
+        signal: AbortSignal.timeout(10000),
       });
 
       if (mailRes.ok) {

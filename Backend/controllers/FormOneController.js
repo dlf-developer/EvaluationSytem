@@ -8,6 +8,7 @@ const ClassDetails = require("../models/ClassDetails");
 const activity = require("../models/Activity");
 const { recordAuditLog, calculateDiff } = require("../utils/auditLogger");
 const { escapeRegex, pickAllowed, isValidObjectId, isObserverOrAdmin, hasParticipantAccess } = require("../utils/securityHelpers");
+const { mergeForm1Section } = require("../utils/formOneHelper");
 
 //jab teacher form 1 ko direct init karta hai tab ye function kam karta hai
 
@@ -220,6 +221,7 @@ exports.FormInitiation = async (req, res) => {
       const formData = new Form1({
         userId,
         isCoordinator: true,
+        isTeacher: false,
         isObserverInitiation: true,
         observerForm: {},
         teacherForm: {},
@@ -742,34 +744,6 @@ exports.FormFill = async (req, res) => {
       });
     }
 
-    // Helper to calculate score and valid questions count
-    const computeScores = (formDataObj) => {
-      let score = 0;
-      let outOf = 0;
-      const validOptions = ["Yes", "No", "Sometimes"];
-      if (formDataObj && typeof formDataObj === "object") {
-        Object.entries(formDataObj).forEach(([k, v]) => {
-          if (k !== "_id" && k !== "totalScore" && k !== "OutOf" && k !== "ObservationDates") {
-            if (v === "Yes") score += 1;
-            else if (v === "Sometimes") score += 0.5;
-            if (validOptions.includes(v)) outOf += 1;
-          }
-        });
-      }
-      return { score, outOf };
-    };
-
-    // Deep merge to prevent step drafts from wiping previous step answers
-    const getMergedForm = (existingDoc, incomingData) => {
-      const existing = existingDoc ? (existingDoc.toObject ? existingDoc.toObject() : existingDoc) : {};
-      const merged = { ...existing, ...(incomingData || {}) };
-      delete merged._id;
-      const { score, outOf } = computeScores(merged);
-      merged.totalScore = score;
-      merged.OutOf = outOf;
-      return merged;
-    };
-
     // Create an object to store the updates
     let updateData = {};
     const isDraft = req.body.isDraft !== undefined ? req.body.isDraft : (!isCoordinatorComplete && !isTeacherComplete);
@@ -781,8 +755,8 @@ exports.FormFill = async (req, res) => {
           message: "Only Observer or Superadmin can mark coordinator evaluation complete.",
         });
       }
-      const mergedObserver = getMergedForm(data?.observerForm, observerForm);
-      if (!mergedObserver.OutOf || mergedObserver.OutOf === 0) {
+      const { merged: mergedObserver, answeredCount } = mergeForm1Section(data?.observerForm, observerForm);
+      if (answeredCount === 0) {
         return res.status(400).json({
           message: "Cannot mark observer evaluation complete without answered questions.",
         });
@@ -795,8 +769,8 @@ exports.FormFill = async (req, res) => {
         observerForm: mergedObserver,
       };
     } else if (isTeacherComplete) {
-      const mergedTeacher = getMergedForm(data?.teacherForm, teacherForm);
-      if (!mergedTeacher.OutOf || mergedTeacher.OutOf === 0) {
+      const { merged: mergedTeacher, answeredCount } = mergeForm1Section(data?.teacherForm, teacherForm);
+      if (answeredCount === 0) {
         return res.status(400).json({
           message: "Cannot mark teacher evaluation complete without answered questions.",
         });
@@ -812,12 +786,22 @@ exports.FormFill = async (req, res) => {
         section: Section || data?.section,
       };
     } else {
+      // Ignore stale in-flight draft writes if the submitting section is already finalized
+      const observerAlreadyDone = Boolean(observerForm && data?.isCoordinatorComplete);
+      const teacherAlreadyDone = Boolean(teacherForm && data?.isTeacherComplete);
+      if (observerAlreadyDone || teacherAlreadyDone || (data?.isCoordinatorComplete && data?.isTeacherComplete)) {
+        return res.status(200).json({
+          message: "Form already finalized; stale draft ignored.",
+          form: data,
+        });
+      }
+
       // Step-by-step draft persistence with non-destructive merge
       updateData = {
         isDraft: true,
         currentStep,
-        ...(observerForm ? { observerForm: getMergedForm(data?.observerForm, observerForm) } : {}),
-        ...(teacherForm ? { teacherForm: getMergedForm(data?.teacherForm, teacherForm) } : {}),
+        ...(observerForm ? { observerForm: mergeForm1Section(data?.observerForm, observerForm).merged } : {}),
+        ...(teacherForm ? { teacherForm: mergeForm1Section(data?.teacherForm, teacherForm).merged } : {}),
         ...(className || FindClass ? { className: FindClass?.className || className } : {}),
         ...(date ? { date } : {}),
         ...(Section ? { section: Section } : {}),
@@ -854,18 +838,16 @@ exports.FormFill = async (req, res) => {
       const route = `/fortnightly-monitor/report/${updatedForm?._id}`;
       const targetEmail = updatedForm?.teacherID?.email || updatedForm?.userId?.email;
       if (targetEmail) {
-        try {
-          const emailData = formCompletedEmail({
-            recipientName: updatedForm?.teacherID?.name || updatedForm?.userId?.name,
-            completorName: updatedForm?.coordinatorID?.name || updatedForm?.userId?.name,
-            formTitle: "Fortnightly Monitor",
-            formRoute: route,
-            role: "Observer",
-          });
-          await sendEmail(targetEmail, emailData.subject, emailData.html);
-        } catch (emailErr) {
-          console.error("Email send error (observer completion):", emailErr);
-        }
+        const emailData = formCompletedEmail({
+          recipientName: updatedForm?.teacherID?.name || updatedForm?.userId?.name,
+          completorName: updatedForm?.coordinatorID?.name || updatedForm?.userId?.name,
+          formTitle: "Fortnightly Monitor",
+          formRoute: route,
+          role: "Observer",
+        });
+        sendEmail(targetEmail, emailData.subject, emailData.html).catch((emailErr) =>
+          console.error("Email send error (observer completion):", emailErr)
+        );
       }
     }
 
@@ -888,18 +870,16 @@ exports.FormFill = async (req, res) => {
 
       const targetEmail = updatedForm?.coordinatorID?.email || updatedForm?.userId?.email;
       if (targetEmail) {
-        try {
-          const emailData = formCompletedEmail({
-            recipientName: updatedForm?.coordinatorID?.name || updatedForm?.userId?.name,
-            completorName: teacherDisplayName,
-            formTitle: "Fortnightly Monitor",
-            formRoute: route,
-            role: "Teacher",
-          });
-          await sendEmail(targetEmail, emailData.subject, emailData.html);
-        } catch (emailErr) {
-          console.error("Email send error (teacher completion):", emailErr);
-        }
+        const emailData = formCompletedEmail({
+          recipientName: updatedForm?.coordinatorID?.name || updatedForm?.userId?.name,
+          completorName: teacherDisplayName,
+          formTitle: "Fortnightly Monitor",
+          formRoute: route,
+          role: "Teacher",
+        });
+        sendEmail(targetEmail, emailData.subject, emailData.html).catch((emailErr) =>
+          console.error("Email send error (teacher completion):", emailErr)
+        );
       }
     }
 

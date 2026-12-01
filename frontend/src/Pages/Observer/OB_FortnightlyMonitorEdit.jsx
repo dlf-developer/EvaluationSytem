@@ -268,18 +268,18 @@ function OB_FortnightlyMonitorEdit() {
                     </Heading>
                     {(GetUserAccess === UserRole[2] &&
                       !formDetails?.isCoordinatorComplete) ||
-                    (GetUserAccess === UserRole[1] &&
+                    ((GetUserAccess === UserRole[1] || GetUserAccess === UserRole[0]) &&
                       !formDetails?.isTeacherComplete) ? (
                       <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} />
                     ) : (
                       ""
                     )}
 
-                    {GetUserAccess === UserRole[1] &&
+                    {(GetUserAccess === UserRole[1] || GetUserAccess === UserRole[0]) &&
                       formDetails?.isTeacherComplete && (
                         <>
                           {currentQuestions?.map((item, index) => {
-                            const val = formDetails?.teacherForm[item.key];
+                            const val = formDetails?.teacherForm?.[item.key];
                             const badgeColor =
                               val === "Yes"
                                 ? "green"

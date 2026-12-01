@@ -9,6 +9,7 @@ router.get('/', authMiddleware, bestPracticeController.getBestPractices);
 
 // Permission-checked mutation routes
 router.post('/', authMiddleware, checkPermission('bestPractices', 'canCreate'), bestPracticeController.createBestPractice);
+router.post('/bulk', authMiddleware, checkPermission('bestPractices', 'canCreate'), bestPracticeController.createBestPracticesBulk);
 router.delete('/:id', authMiddleware, checkPermission('bestPractices', 'canDelete'), bestPracticeController.deleteBestPractice);
 
 module.exports = router;

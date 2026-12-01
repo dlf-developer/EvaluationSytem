@@ -1,20 +1,10 @@
 import React, { useEffect, useState } from "react";
-import {
-  Modal,
-  Form,
-  Input,
-  Select,
-  Row,
-  Col,
-  Button,
-  Switch,
-  message,
-} from "./UI";
+import { Modal, Form, Input, Select, Button, message } from "./UI";
+import { Pencil, Save } from "lucide-react";
 import { useDispatch } from "react-redux";
 import { UpdateUser } from "../redux/userSlice";
-import { UserRoleBadge } from "./SmartTable/tableColumns";
-import { EditOutlined, SaveOutlined } from "./UI/Icons";
 import { buildUserRolePayload, isDualRoleUser, normalizeUserAccess } from "../Utils/auth";
+import UserPrivilegesSection from "./UserPrivilegesSection";
 
 const { Option } = Select;
 
@@ -67,8 +57,14 @@ function EditUserModal({ open, user, onCancel, onSuccess }) {
 
   const currentRole = selectedAccess || normalizeUserAccess(user?.access);
   const isObserverRole = currentRole === "Observer";
+  const headerRoleLabel = user
+    ? isDualRoleUser(user)
+      ? "Observer · OT Privilege"
+      : `${normalizeUserAccess(user?.access) || "User"} Account`
+    : "";
 
   const handleSubmit = async () => {
+    if (isLoading) return;
     try {
       const values = await form.validateFields();
       setIsLoading(true);
@@ -101,21 +97,25 @@ function EditUserModal({ open, user, onCancel, onSuccess }) {
     <Modal
       open={open}
       onCancel={onCancel}
-      width={700}
+      width={680}
       destroyOnClose
       title={
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-[#1a4d2e]/10 text-[#1a4d2e] flex items-center justify-center shrink-0">
-            <EditOutlined className="text-base" />
+          <div className="w-9 h-9 rounded-xl bg-[#4A6741]/10 text-[#1a4d2e] flex items-center justify-center shrink-0">
+            <Pencil className="w-4 h-4" />
           </div>
           <div>
-            <div className="flex items-center gap-2">
-              <span className="text-base font-bold text-gray-900 leading-tight">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-base font-bold text-[#2D2A26] leading-tight">
                 Edit User
               </span>
-              {user && <UserRoleBadge user={user} />}
+              {headerRoleLabel && (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#4A6741]/10 text-[#1a4d2e] border border-[#4A6741]/20">
+                  {headerRoleLabel}
+                </span>
+              )}
             </div>
-            <p className="text-xs text-gray-500 mt-0.5 leading-none">
+            <p className="text-xs text-[#5C5852] mt-0.5 mb-0 leading-none">
               {user?.name} · ID: {user?.employeeId || "—"}
             </p>
           </div>
@@ -128,210 +128,135 @@ function EditUserModal({ open, user, onCancel, onSuccess }) {
           </Button>
           <Button
             type="primary"
-            icon={<SaveOutlined />}
+            icon={<Save className="w-4 h-4" />}
             onClick={handleSubmit}
             loading={isLoading}
+            disabled={isLoading}
             size="middle"
           >
-            Save Changes
+            {isLoading ? "Saving..." : "Save Changes"}
           </Button>
         </div>
       }
     >
       <Form form={form} layout="vertical" onFinish={handleSubmit} className="pt-1">
-        {/* Section 1: Basic Profile */}
-        <div className="mb-4">
-          <h4 className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-2.5">
+        <div className="mb-3">
+          <h4 className="text-[11px] font-semibold text-stone-500 uppercase tracking-wider mb-3">
             Personal Information
           </h4>
-          <Row gutter={12}>
-            <Col xs={24} sm={12}>
-              <Form.Item
-                name="employeeId"
-                label="Employee ID"
-                rules={[{ required: true, message: "Employee ID is required" }]}
-              >
-                <Input placeholder="e.g. EMP001" />
-              </Form.Item>
-            </Col>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
+            <Form.Item
+              name="employeeId"
+              label="Employee ID"
+              rules={[{ required: true, message: "Employee ID is required" }]}
+            >
+              <Input placeholder="e.g. EMP001" autoCorrect="off" autoCapitalize="none" />
+            </Form.Item>
 
-            <Col xs={24} sm={12}>
-              <Form.Item
-                name="name"
-                label="Full Name"
-                rules={[
-                  { required: true, message: "Full Name is required" },
-                  { min: 3, message: "Full Name must be at least 3 characters" },
-                ]}
-              >
-                <Input placeholder="Enter full name" />
-              </Form.Item>
-            </Col>
+            <Form.Item
+              name="name"
+              label="Full Name"
+              rules={[
+                { required: true, message: "Full Name is required" },
+                { min: 3, message: "Full Name must be at least 3 characters" },
+              ]}
+            >
+              <Input placeholder="Enter full name" />
+            </Form.Item>
 
-            <Col xs={24} sm={12}>
-              <Form.Item
-                name="email"
-                label="Email Address"
-                rules={[
-                  { required: true, message: "Email is required" },
-                  { type: "email", message: "Enter a valid email" },
-                ]}
-              >
-                <Input placeholder="user@dlps.co.in" />
-              </Form.Item>
-            </Col>
+            <Form.Item
+              name="email"
+              label="Email Address"
+              rules={[
+                { required: true, message: "Email is required" },
+                { type: "email", message: "Enter a valid email" },
+              ]}
+            >
+              <Input
+                type="email"
+                placeholder="user@dlps.co.in"
+                autoCorrect="off"
+                autoCapitalize="none"
+              />
+            </Form.Item>
 
-            <Col xs={24} sm={12}>
-              <Form.Item
-                name="mobile"
-                label="Mobile Number"
-                rules={[
-                  { required: true, message: "Mobile Number is required" },
-                  {
-                    pattern: /^[0-9]{10}$/,
-                    message: "Enter a valid 10-digit mobile number",
-                  },
-                ]}
-              >
-                <Input placeholder="10-digit mobile number" />
-              </Form.Item>
-            </Col>
-          </Row>
+            <Form.Item
+              name="mobile"
+              label="Mobile Number"
+              rules={[
+                { required: true, message: "Mobile Number is required" },
+                {
+                  pattern: /^[0-9]{10}$/,
+                  message: "Enter a valid 10-digit mobile number",
+                },
+              ]}
+            >
+              <Input inputMode="numeric" placeholder="10-digit mobile number" />
+            </Form.Item>
+          </div>
         </div>
 
-        {/* Section 2: Role & Designation */}
-        <div className="mb-4 pt-1 border-t border-gray-100">
-          <h4 className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-2.5 mt-3">
+        <div className="mb-3 pt-3 border-t border-stone-200/80">
+          <h4 className="text-[11px] font-semibold text-stone-500 uppercase tracking-wider mb-3">
             Role & Assignment
           </h4>
-          <Row gutter={12}>
-            <Col xs={24} sm={12}>
-              <Form.Item
-                name="designation"
-                label="Designation"
-                rules={[{ required: true, message: "Designation is required" }]}
-              >
-                <Input placeholder="e.g. Senior PGT Mathematics" />
-              </Form.Item>
-            </Col>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
+            <Form.Item
+              name="designation"
+              label="Designation"
+              rules={[{ required: true, message: "Designation is required" }]}
+            >
+              <Input placeholder="e.g. Senior PGT Mathematics" />
+            </Form.Item>
 
-            <Col xs={24} sm={12}>
-              <Form.Item
-                name="access"
-                label="Primary Access Level"
-                rules={[{ required: true, message: "Please select an access level" }]}
-              >
-                <Select>
-                  <Option value="Teacher">Teacher</Option>
-                  <Option value="Observer">Observer</Option>
-                  <Option value="Superadmin">Superadmin</Option>
-                </Select>
-              </Form.Item>
-            </Col>
+            <Form.Item
+              name="access"
+              label="Primary Access Level"
+              rules={[{ required: true, message: "Please select an access level" }]}
+            >
+              <Select>
+                <Option value="Teacher">Teacher</Option>
+                <Option value="Observer">Observer</Option>
+                <Option value="Superadmin">Superadmin</Option>
+              </Select>
+            </Form.Item>
 
-            <Col xs={24} sm={12}>
-              <Form.Item name="sclass" label="Class">
-                <Input placeholder="e.g. 10th" />
-              </Form.Item>
-            </Col>
+            <Form.Item name="sclass" label="Class">
+              <Input placeholder="e.g. 10th" />
+            </Form.Item>
 
-            <Col xs={24} sm={12}>
-              <Form.Item name="section" label="Section">
-                <Input placeholder="e.g. A" />
-              </Form.Item>
-            </Col>
+            <Form.Item name="section" label="Section">
+              <Input placeholder="e.g. A" />
+            </Form.Item>
 
             {currentRole === "Observer" && (
               <>
-                <Col xs={24} sm={12}>
-                  <Form.Item name="coordinator" label="Coordinator Detail">
-                    <Input placeholder="e.g. Middle Wing" />
-                  </Form.Item>
-                </Col>
-                <Col xs={24} sm={12}>
-                  <Form.Item name="hod" label="Head of Department (HOD)">
-                    <Input placeholder="e.g. Science" />
-                  </Form.Item>
-                </Col>
+                <Form.Item name="coordinator" label="Coordinator Detail">
+                  <Input placeholder="e.g. Middle Wing" />
+                </Form.Item>
+                <Form.Item name="hod" label="Head of Department (HOD)">
+                  <Input placeholder="e.g. Science" />
+                </Form.Item>
               </>
             )}
 
             {currentRole === "Teacher" && (
               <>
-                <Col xs={24} sm={12}>
-                  <Form.Item name="motherTeacher" label="Mother Teacher">
-                    <Input placeholder="Mother teacher info" />
-                  </Form.Item>
-                </Col>
-                <Col xs={24} sm={12}>
-                  <Form.Item name="subjectTeacher" label="Subject Teacher">
-                    <Input placeholder="e.g. Mathematics" />
-                  </Form.Item>
-                </Col>
-              </>
-            )}
-          </Row>
-        </div>
-
-        {/* Section 3: Status & Capabilities */}
-        <div className="pt-1 border-t border-gray-100">
-          <h4 className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-2.5 mt-3">
-            Account Status & Privileges
-          </h4>
-          <Row gutter={12}>
-            {isObserverRole && (
-              <>
-                <Col xs={24} sm={12} className="mb-3">
-                  <div className="p-3 rounded-xl border border-gray-200/90 bg-white hover:border-[#1a4d2e]/40 shadow-xs transition-all flex items-center justify-between gap-3 h-full">
-                    <div className="pr-2">
-                      <div className="text-xs font-semibold text-gray-900">
-                        OT Privilege (Observer + Teacher)
-                      </div>
-                      <p className="text-[11px] text-gray-500 mt-0.5 leading-tight">
-                        Special privilege allowing this Observer to switch between Observer and Teacher modes
-                      </p>
-                    </div>
-                    <Form.Item name="isDualRole" valuePropName="checked" className="mb-0 shrink-0">
-                      <Switch />
-                    </Form.Item>
-                  </div>
-                </Col>
-
-                <Col xs={24} sm={12} className="mb-3">
-                  <div className="p-3 rounded-xl border border-gray-200/90 bg-white hover:border-[#1a4d2e]/40 shadow-xs transition-all flex items-center justify-between gap-3 h-full">
-                    <div className="pr-2">
-                      <div className="text-xs font-semibold text-gray-900">
-                        Overview Comment Access
-                      </div>
-                      <p className="text-[11px] text-gray-500 mt-0.5 leading-tight">
-                        Allow observer to add overview comments in Notebook Checking Overview
-                      </p>
-                    </div>
-                    <Form.Item name="canAddNotebookComment" valuePropName="checked" className="mb-0 shrink-0">
-                      <Switch />
-                    </Form.Item>
-                  </div>
-                </Col>
-              </>
-            )}
-
-            <Col xs={24} sm={isObserverRole ? 12 : 24} className="mb-3">
-              <div className="p-3 rounded-xl border border-gray-200/90 bg-white hover:border-[#1a4d2e]/40 shadow-xs transition-all flex items-center justify-between gap-3 h-full">
-                <div className="pr-2">
-                  <div className="text-xs font-semibold text-gray-900">
-                    Account Status
-                  </div>
-                  <p className="text-[11px] text-gray-500 mt-0.5 leading-tight">
-                    Active users can log in and participate in evaluations
-                  </p>
-                </div>
-                <Form.Item name="isActive" valuePropName="checked" className="mb-0 shrink-0">
-                  <Switch />
+                <Form.Item name="motherTeacher" label="Mother Teacher">
+                  <Input placeholder="Mother teacher info" />
                 </Form.Item>
-              </div>
-            </Col>
-          </Row>
+                <Form.Item name="subjectTeacher" label="Subject Teacher">
+                  <Input placeholder="e.g. Mathematics" />
+                </Form.Item>
+              </>
+            )}
+          </div>
         </div>
+
+        <UserPrivilegesSection
+          isObserverRole={isObserverRole}
+          sectionTitle="Account Status & Privileges"
+        />
       </Form>
     </Modal>
   );

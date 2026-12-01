@@ -14,6 +14,7 @@
 import React from "react";
 import { Box, Text, Flex, Tag, Stack, Button } from "@chakra-ui/react";
 import { Link } from "react-router-dom";
+import { Pencil, Trash2 } from "lucide-react";
 import { DeleteFilled, EditOutlined, CommentOutlined } from "../UI/Icons";
 import { getAllTimes, isDualRoleUser, normalizeUserAccess } from "../../Utils/auth";
 import { UserRole } from "../../config/config";
@@ -1329,10 +1330,10 @@ export const getClassSectionColumns = ({ onEdit, onDelete }) => [
     title: "Class Name",
     key: "className",
     dataIndex: "className",
-    width: "150px",
+    width: "170px",
     sortable: true,
     render: (val) => (
-      <Text fontWeight="600" fontSize="sm">
+      <Text fontWeight="600" fontSize="sm" color="#2D2A26">
         {val || "—"}
       </Text>
     ),
@@ -1342,55 +1343,140 @@ export const getClassSectionColumns = ({ onEdit, onDelete }) => [
     title: "Sections",
     key: "sections",
     dataIndex: "sections",
-    render: (sections) => (
-      <Flex wrap="wrap" gap={1}>
-        {(sections || []).map((s, i) => (
-          <Tag key={i} variant="subtle" colorScheme="blue" fontSize="xs">
-            {s.name || s}
-          </Tag>
-        ))}
-      </Flex>
-    ),
+    width: "260px",
+    render: (sections) => {
+      const list = sections || [];
+      if (list.length === 0) {
+        return (
+          <Text fontSize="xs" color="#5C5852">
+            —
+          </Text>
+        );
+      }
+      return (
+        <Flex wrap="wrap" gap={1.5}>
+          {list.map((s, i) => (
+            <Box
+              as="span"
+              key={`${s.name || s}-${i}`}
+              display="inline-flex"
+              alignItems="center"
+              px="8px"
+              py="3px"
+              borderRadius="6px"
+              bg="#F5F0E8"
+              border="1px solid"
+              borderColor="#E5DFD3"
+              color="#2D2A26"
+              fontSize="12px"
+              fontWeight="500"
+              lineHeight="1.2"
+            >
+              {s.name || s}
+            </Box>
+          ))}
+        </Flex>
+      );
+    },
   },
   {
     title: "Subjects",
     key: "subjects",
     dataIndex: "subjects",
-    render: (subjects) => (
-      <Flex wrap="wrap" gap={1}>
-        {(subjects || []).map((s, i) => (
-          <Tag key={i} variant="subtle" colorScheme="green" fontSize="xs">
-            {s.name || s}
-          </Tag>
-        ))}
-      </Flex>
-    ),
+    render: (subjects) => {
+      const list = subjects || [];
+      if (list.length === 0) {
+        return (
+          <Text fontSize="xs" color="#5C5852">
+            —
+          </Text>
+        );
+      }
+      const maxVisible = list.length <= 7 ? list.length : 6;
+      const visible = list.slice(0, maxVisible);
+      const hidden = list.slice(maxVisible);
+      const hiddenNames = hidden.map((s) => s.name || s).join(", ");
+      return (
+        <Flex wrap="wrap" gap={1.5} align="center">
+          {visible.map((s, i) => (
+            <Box
+              as="span"
+              key={`${s.name || s}-${i}`}
+              display="inline-flex"
+              alignItems="center"
+              px="8px"
+              py="3px"
+              borderRadius="6px"
+              bg="rgba(74, 103, 65, 0.08)"
+              border="1px solid rgba(74, 103, 65, 0.22)"
+              color="#1a4d2e"
+              fontSize="12px"
+              fontWeight="500"
+              lineHeight="1.2"
+            >
+              {s.name || s}
+            </Box>
+          ))}
+          {hidden.length > 0 && (
+            <Box
+              as="span"
+              title={hiddenNames}
+              display="inline-flex"
+              alignItems="center"
+              px="8px"
+              py="3px"
+              borderRadius="6px"
+              bg="#FAFBF9"
+              border="1px solid"
+              borderColor="#E5DFD3"
+              color="#5C5852"
+              fontSize="11px"
+              fontWeight="600"
+              lineHeight="1.2"
+              cursor="default"
+            >
+              +{hidden.length} more
+            </Box>
+          )}
+        </Flex>
+      );
+    },
   },
   {
     title: "Action",
     key: "action",
     dataIndex: "action",
-    width: "180px",
+    width: "170px",
     render: (_, record) => (
       <Flex gap={2} align="center">
         {onEdit && (
           <Button
-            size="sm"
+            size="xs"
+            height="30px"
+            px="10px"
             variant="outline"
-            colorScheme="blue"
-            leftIcon={<EditOutlined />}
+            borderColor="stone.300"
+            color="#2D2A26"
+            bg="white"
+            _hover={{
+              borderColor: "#1a4d2e",
+              color: "#1a4d2e",
+              bg: "rgba(74, 103, 65, 0.06)",
+            }}
+            leftIcon={<Pencil size={13} />}
             onClick={() => onEdit(record)}
           >
             Edit
           </Button>
         )}
         <Button
-          size="sm"
+          size="xs"
+          height="30px"
+          px="10px"
           variant="ghost"
-          colorScheme="red"
           color="red.600"
-          _hover={{ bg: "red.50" }}
-          leftIcon={<DeleteFilled />}
+          _hover={{ bg: "red.50", color: "red.700" }}
+          leftIcon={<Trash2 size={13} />}
           onClick={() => onDelete(record)}
         >
           Delete

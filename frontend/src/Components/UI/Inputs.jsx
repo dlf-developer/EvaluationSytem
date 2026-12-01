@@ -104,7 +104,7 @@ Input.TextArea = AutoExpandingTextArea;
 Input.Password = forwardRef(({ size = "middle", className = "", ...props }, ref) => {
   const [show, setShow] = useState(false);
   return (
-    <div className="relative w-full">
+    <div className="relative flex items-center w-full">
       <Input
         ref={ref}
         size={size}
@@ -114,10 +114,13 @@ Input.Password = forwardRef(({ size = "middle", className = "", ...props }, ref)
       />
       <button
         type="button"
-        onClick={() => setShow(!show)}
-        className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 focus:outline-none"
+        onClick={() => setShow((prev) => !prev)}
+        aria-pressed={show}
+        aria-label={show ? "Hide password" : "Show password"}
+        style={{ transform: "none" }}
+        className="absolute inset-y-0 right-1.5 my-auto inline-flex h-7 w-7 items-center justify-center rounded-md p-0 text-stone-400 hover:bg-stone-100 hover:text-stone-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1a4d2e]/25 transition-colors"
       >
-        {show ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+        {show ? <EyeOff className="w-4 h-4 shrink-0" /> : <Eye className="w-4 h-4 shrink-0" />}
       </button>
     </div>
   );

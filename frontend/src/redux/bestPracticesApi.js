@@ -25,6 +25,17 @@ export const createBestPracticeApi = async (practiceData) => {
 };
 
 /**
+ * Create multiple best practices in one schema-validated batch (Superadmin only).
+ */
+export const createBestPracticesBulkApi = async (practices) => {
+  const res = await instance.post("/best-practices/bulk", { practices });
+  if (res?.data?.success && Array.isArray(res?.data?.data)) {
+    return res.data.data;
+  }
+  throw new Error(res?.data?.message || "Failed to import best practices.");
+};
+
+/**
  * Delete a best practice by its numeric id (Superadmin only).
  */
 export const deleteBestPracticeApi = async (id) => {

@@ -1,5 +1,105 @@
 const BestPractice = require('../models/BestPractice');
 
+const ALLOWED_FIELDS = new Set([
+    'id',
+    'title',
+    'teacher',
+    'brief',
+    'grade',
+    'theme',
+    'competency',
+    'pedagogy',
+    'atype',
+    'nep',
+    'lo',
+    'tlp',
+    'duration',
+    'resources',
+    'atool_text',
+    'evid_text',
+    'remedial_text',
+    'refs',
+    'ksf',
+    'images',
+]);
+
+const STRING_FIELDS = [
+    'brief',
+    'lo',
+    'tlp',
+    'duration',
+    'resources',
+    'atool_text',
+    'evid_text',
+    'remedial_text',
+    'refs',
+    'ksf',
+];
+
+const ARRAY_FIELDS = ['grade', 'theme', 'competency', 'pedagogy', 'atype', 'nep', 'images'];
+
+/**
+ * Validate and normalize a single BestPractice payload against the Mongoose schema.
+ * Returns { errors: string[], doc: object | null }.
+ */
+function validateAndNormalizePractice(raw, indexLabel = '') {
+    const prefix = indexLabel ? `${indexLabel}: ` : '';
+    const errors = [];
+
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        return { errors: [`${prefix}Entry must be a JSON object.`], doc: null };
+    }
+
+    const unknownKeys = Object.keys(raw).filter((k) => !ALLOWED_FIELDS.has(k));
+    if (unknownKeys.length > 0) {
+        errors.push(`${prefix}Unknown schema field(s): ${unknownKeys.join(', ')}.`);
+    }
+
+    if (typeof raw.title !== 'string' || !raw.title.trim()) {
+        errors.push(`${prefix}Field "title" is required and must be a non-empty string.`);
+    }
+
+    if (typeof raw.teacher !== 'string' || !raw.teacher.trim()) {
+        errors.push(`${prefix}Field "teacher" is required and must be a non-empty string.`);
+    }
+
+    for (const field of STRING_FIELDS) {
+        if (raw[field] !== undefined && raw[field] !== null && typeof raw[field] !== 'string') {
+            errors.push(`${prefix}Field "${field}" must be a string.`);
+        }
+    }
+
+    for (const field of ARRAY_FIELDS) {
+        const val = raw[field];
+        if (val !== undefined && val !== null) {
+            if (!Array.isArray(val) || val.some((v) => typeof v !== 'string')) {
+                errors.push(`${prefix}Field "${field}" must be an array of strings.`);
+            }
+        }
+    }
+
+    if (errors.length > 0) {
+        return { errors, doc: null };
+    }
+
+    const doc = {
+        title: raw.title.trim(),
+        teacher: raw.teacher.trim(),
+    };
+
+    for (const field of STRING_FIELDS) {
+        doc[field] = typeof raw[field] === 'string' ? raw[field].trim() : '';
+    }
+
+    for (const field of ARRAY_FIELDS) {
+        doc[field] = Array.isArray(raw[field])
+            ? raw[field].map((item) => item.trim()).filter(Boolean)
+            : [];
+    }
+
+    return { errors: [], doc };
+}
+
 /**
  * Get all database-stored best practices
  * GET /api/best-practices
@@ -35,39 +135,12 @@ exports.createBestPractice = async (req, res) => {
             });
         }
 
-        const {
-            title,
-            teacher,
-            brief,
-            grade,
-            theme,
-            competency,
-            pedagogy,
-            atype,
-            nep,
-            lo,
-            tlp,
-            duration,
-            resources,
-            atool_text,
-            evid_text,
-            remedial_text,
-            refs,
-            ksf,
-            images,
-        } = req.body;
-
-        if (!title || !title.trim()) {
+        const { errors, doc } = validateAndNormalizePractice(req.body);
+        if (errors.length > 0) {
             return res.status(400).json({
                 success: false,
-                message: 'Practice title is required.',
-            });
-        }
-
-        if (!teacher || !teacher.trim()) {
-            return res.status(400).json({
-                success: false,
-                message: 'Teacher name is required.',
+                message: errors[0],
+                errors,
             });
         }
 
@@ -78,26 +151,8 @@ exports.createBestPractice = async (req, res) => {
             : 101;
 
         const newPractice = new BestPractice({
+            ...doc,
             id: req.body.id || nextId,
-            title: title.trim(),
-            teacher: teacher.trim(),
-            brief: brief ? brief.trim() : '',
-            grade: Array.isArray(grade) ? grade : (grade ? [grade] : []),
-            theme: Array.isArray(theme) ? theme : (theme ? [theme] : []),
-            competency: Array.isArray(competency) ? competency : (competency ? [competency] : []),
-            pedagogy: Array.isArray(pedagogy) ? pedagogy : (pedagogy ? [pedagogy] : []),
-            atype: Array.isArray(atype) ? atype : (atype ? [atype] : []),
-            nep: Array.isArray(nep) ? nep : (nep ? [nep] : []),
-            lo: lo || '',
-            tlp: tlp || '',
-            duration: duration || '',
-            resources: resources || '',
-            atool_text: atool_text || '',
-            evid_text: evid_text || '',
-            remedial_text: remedial_text || '',
-            refs: refs || '',
-            ksf: ksf || '',
-            images: Array.isArray(images) ? images : [],
             createdBy: req.user?.id || req.user?._id,
         });
 
@@ -113,6 +168,89 @@ exports.createBestPractice = async (req, res) => {
         return res.status(500).json({
             success: false,
             message: 'Failed to create best practice.',
+            error: error.message,
+        });
+    }
+};
+
+/**
+ * Bulk-create best practices from validated JSON (Superadmin only)
+ * POST /api/best-practices/bulk
+ */
+exports.createBestPracticesBulk = async (req, res) => {
+    try {
+        if (req.user?.access !== 'Superadmin') {
+            return res.status(403).json({
+                success: false,
+                message: 'Access restricted: Only administrators can add best practices.',
+            });
+        }
+
+        const rawList = Array.isArray(req.body)
+            ? req.body
+            : Array.isArray(req.body?.practices)
+                ? req.body.practices
+                : null;
+
+        if (!rawList || rawList.length === 0) {
+            return res.status(400).json({
+                success: false,
+                message: 'Please provide a non-empty array of best practices.',
+            });
+        }
+
+        if (rawList.length > 100) {
+            return res.status(400).json({
+                success: false,
+                message: 'Maximum 100 best practices can be imported per batch.',
+            });
+        }
+
+        const allErrors = [];
+        const normalizedDocs = [];
+
+        rawList.forEach((item, idx) => {
+            const { errors, doc } = validateAndNormalizePractice(item, `Item #${idx + 1}`);
+            if (errors.length > 0) {
+                allErrors.push(...errors);
+            } else {
+                normalizedDocs.push(doc);
+            }
+        });
+
+        if (allErrors.length > 0) {
+            return res.status(400).json({
+                success: false,
+                message: `Schema validation failed (${allErrors.length} issue${allErrors.length > 1 ? 's' : ''}).`,
+                errors: allErrors,
+            });
+        }
+
+        const highestPractice = await BestPractice.findOne().sort({ id: -1 });
+        const startId = highestPractice && highestPractice.id >= 100
+            ? highestPractice.id + 1
+            : 101;
+
+        const createdBy = req.user?.id || req.user?._id;
+        const docsToInsert = normalizedDocs.map((doc, idx) => ({
+            ...doc,
+            id: startId + idx,
+            createdBy,
+        }));
+
+        const saved = await BestPractice.insertMany(docsToInsert, { ordered: true });
+
+        return res.status(201).json({
+            success: true,
+            count: saved.length,
+            message: `${saved.length} best practice${saved.length > 1 ? 's' : ''} imported successfully.`,
+            data: saved,
+        });
+    } catch (error) {
+        console.error('[bestPracticeController:createBestPracticesBulk] Error:', error.message);
+        return res.status(500).json({
+            success: false,
+            message: 'Failed to import best practices.',
             error: error.message,
         });
     }

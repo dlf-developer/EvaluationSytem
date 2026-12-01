@@ -284,11 +284,9 @@ function FortnightlyMonitorEdit({ flag }) {
                     ""
                   )}
 
-                  {GetUserAccess === UserRole[2] &&
-                  GetUserAccess === UserRole[1] &&
-                  flagType === "Teacher"
+                  {(flagType === "Teacher"
                     ? formDetails?.isTeacherComplete
-                    : formDetails?.isCoordinatorComplete && (
+                    : formDetails?.isCoordinatorComplete) && (
                         <div className="response-section">
                           {console.log(formDetails, "kskskskks")}
                           <h3 className="section-title">Current Response</h3>

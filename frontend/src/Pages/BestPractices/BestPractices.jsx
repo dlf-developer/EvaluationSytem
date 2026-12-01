@@ -39,7 +39,9 @@ import { getUserId } from "../../Utils/auth";
 import {
   fetchAllBestPractices,
   createBestPracticeApi,
+  createBestPracticesBulkApi,
 } from "../../redux/bestPracticesApi";
+import { message } from "../../Components/UI";
 import AddBestPracticeModal from "./AddBestPracticeModal";
 import BestPracticeDetail from "./BestPracticeDetail";
 
@@ -513,7 +515,46 @@ export default function BestPractices() {
       handleOpenPractice(apiResult);
     } catch (err) {
       console.error("Failed to add best practice:", err);
-      alert("Failed to save best practice to the database. Please check your connection and try again.");
+      message.error(
+        err?.message ||
+          "Failed to save best practice to the database. Please check your connection and try again."
+      );
+      throw err;
+    }
+  };
+
+  const handleBulkAddPractices = async (practices) => {
+    try {
+      const savedList = await createBestPracticesBulkApi(practices);
+      if (!Array.isArray(savedList) || savedList.length === 0) {
+        throw new Error("Failed to import best practices to the database.");
+      }
+
+      const savedIds = new Set(savedList.map((item) => item?.id));
+      setPracticesList((prev) => [
+        ...savedList,
+        ...(Array.isArray(prev)
+          ? prev.filter((p) => p && !savedIds.has(p.id))
+          : []),
+      ]);
+
+      message.success(
+        `${savedList.length} best ${
+          savedList.length === 1 ? "practice" : "practices"
+        } imported successfully.`
+      );
+
+      if (savedList.length === 1) {
+        handleOpenPractice(savedList[0]);
+      }
+    } catch (err) {
+      console.error("Failed to import best practices:", err);
+      message.error(
+        err?.response?.data?.message ||
+          err?.message ||
+          "Failed to import best practices. Please verify the JSON schema."
+      );
+      throw err;
     }
   };
 
@@ -1232,6 +1273,7 @@ export default function BestPractices() {
           isOpen={isAddModalOpen}
           onClose={() => setIsAddModalOpen(false)}
           onSubmit={handleAddPractice}
+          onBulkSubmit={handleBulkAddPractices}
         />
       )}
     </div>

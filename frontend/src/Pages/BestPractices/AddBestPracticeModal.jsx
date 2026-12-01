@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { createPortal } from "react-dom";
 import {
   X,
@@ -10,15 +10,33 @@ import {
   Upload,
   Image as ImageIcon,
   Check,
+  CheckCircle2,
   AlertCircle,
   Loader2,
+  Copy,
+  Sparkles,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 import { FILTER_OPTIONS, THEME_CONFIG } from "./bestPracticesData";
+import {
+  BEST_PRACTICE_AI_PROMPT,
+  parseAndValidateBestPracticesJson,
+} from "./bestPracticeSchema";
 
-export default function AddBestPracticeModal({ isOpen, onClose, onSubmit }) {
+export default function AddBestPracticeModal({
+  isOpen,
+  onClose,
+  onSubmit,
+  onBulkSubmit,
+}) {
+  const [entryMode, setEntryMode] = useState("manual"); // "manual" | "json"
   const [activeStep, setActiveStep] = useState(0); // 0: Basic & Pedagogy, 1: Curriculum & Objectives, 2: TLP & Resources, 3: Documentation
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  const [jsonInput, setJsonInput] = useState("");
+  const [copiedPrompt, setCopiedPrompt] = useState(false);
+  const [showPromptPreview, setShowPromptPreview] = useState(false);
 
   const [formData, setFormData] = useState({
     title: "",
@@ -63,6 +81,54 @@ export default function AddBestPracticeModal({ isOpen, onClose, onSubmit }) {
       if (mainEl) mainEl.style.overflow = origMain;
     };
   }, [isOpen]);
+
+  const jsonValidation = useMemo(
+    () => parseAndValidateBestPracticesJson(jsonInput),
+    [jsonInput]
+  );
+
+  // Copy AI Prompt to clipboard
+  const handleCopyPrompt = async () => {
+    try {
+      if (navigator?.clipboard?.writeText) {
+        await navigator.clipboard.writeText(BEST_PRACTICE_AI_PROMPT);
+      }
+      setCopiedPrompt(true);
+      setTimeout(() => setCopiedPrompt(false), 2000);
+    } catch {
+      setErrorMsg("Unable to copy automatically. Open View Prompt to copy manually.");
+    }
+  };
+
+  // Bulk JSON Import Handler
+  const handleJsonImportSubmit = async () => {
+    if (isSubmitting) return;
+    setErrorMsg("");
+    const check = parseAndValidateBestPracticesJson(jsonInput);
+    if (!check.valid) {
+      setErrorMsg(
+        check.errors[0] || "Please paste valid JSON matching the Best Practice schema."
+      );
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      if (onBulkSubmit) {
+        await onBulkSubmit(check.items);
+      } else if (onSubmit) {
+        for (const item of check.items) {
+          await onSubmit(item);
+        }
+      }
+      setJsonInput("");
+      onClose();
+    } catch (err) {
+      setErrorMsg(err?.message || "Failed to import best practices.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   if (!isOpen) return null;
 
@@ -212,33 +278,69 @@ export default function AddBestPracticeModal({ isOpen, onClose, onSubmit }) {
           </button>
         </div>
 
-        {/* Step Navigation Tabs */}
-        <div className="px-6 border-b border-gray-200 bg-gray-50/60 flex items-center gap-2 overflow-x-auto shrink-0">
-          {[
-            { label: "1. Basic & Approach", icon: Compass },
-            { label: "2. Curriculum & NEP", icon: Award },
-            { label: "3. TLP & Execution", icon: Layers },
-            { label: "4. Documentation", icon: ImageIcon },
-          ].map((tab, idx) => {
-            const IconComp = tab.icon;
-            const isActive = activeStep === idx;
-            return (
-              <button
-                key={tab.label}
-                type="button"
-                onClick={() => setActiveStep(idx)}
-                className={`inline-flex items-center gap-2 px-3.5 py-3 text-xs font-bold border-b-2 whitespace-nowrap transition ${
-                  isActive
-                    ? "border-[#4A6741] text-[#4A6741]"
-                    : "border-transparent text-gray-500 hover:text-gray-800"
-                }`}
-              >
-                <IconComp className="w-3.5 h-3.5" />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
+        {/* Top Entry Mode Bar + Manual Step Navigation */}
+        <div className="px-6 pt-3 pb-2.5 border-b border-gray-200 bg-[#FAFBF9] flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div className="inline-flex items-center p-1 rounded-xl bg-stone-200/70">
+            <button
+              type="button"
+              onClick={() => {
+                setEntryMode("manual");
+                setErrorMsg("");
+              }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                entryMode === "manual"
+                  ? "bg-white text-[#1a4d2e] shadow-2xs"
+                  : "text-[#5C5852] hover:text-[#2D2A26]"
+              }`}
+            >
+              Manual Form
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setEntryMode("json");
+                setErrorMsg("");
+              }}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                entryMode === "json"
+                  ? "bg-white text-[#1a4d2e] shadow-2xs"
+                  : "text-[#5C5852] hover:text-[#2D2A26]"
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>AI Prompt & JSON Import</span>
+            </button>
+          </div>
         </div>
+
+        {entryMode === "manual" && (
+          <div className="px-6 border-b border-gray-200 bg-gray-50/60 flex items-center gap-2 overflow-x-auto shrink-0">
+            {[
+              { label: "1. Basic & Approach", icon: Compass },
+              { label: "2. Curriculum & NEP", icon: Award },
+              { label: "3. TLP & Execution", icon: Layers },
+              { label: "4. Documentation", icon: ImageIcon },
+            ].map((tab, idx) => {
+              const IconComp = tab.icon;
+              const isActive = activeStep === idx;
+              return (
+                <button
+                  key={tab.label}
+                  type="button"
+                  onClick={() => setActiveStep(idx)}
+                  className={`inline-flex items-center gap-2 px-3.5 py-3 text-xs font-bold border-b-2 whitespace-nowrap transition ${
+                    isActive
+                      ? "border-[#4A6741] text-[#4A6741]"
+                      : "border-transparent text-gray-500 hover:text-gray-800"
+                  }`}
+                >
+                  <IconComp className="w-3.5 h-3.5" />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {/* Error Notification */}
         {errorMsg && (
@@ -250,8 +352,140 @@ export default function AddBestPracticeModal({ isOpen, onClose, onSubmit }) {
 
         {/* Scrollable Form Body */}
         <div className="p-6 md:p-8 overflow-y-auto overscroll-contain space-y-6 text-xs text-[#2D2A26]">
+          {entryMode === "json" && (
+            <div className="space-y-5">
+              {/* Step 1: Copy AI Prompt */}
+              <div className="rounded-xl border border-stone-200 bg-[#FAFBF9] p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-xs font-bold text-[#2D2A26] mb-0.5">
+                      1. Copy Prompt for Claude or Gemini
+                    </h3>
+                    <p className="text-[11px] text-[#5C5852] mb-0">
+                      Paste this prompt along with your notes or document into Claude or Gemini to generate valid JSON.
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowPromptPreview((prev) => !prev)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-stone-200 bg-white text-[11px] font-semibold text-[#5C5852] hover:text-[#2D2A26] transition"
+                    >
+                      <span>{showPromptPreview ? "Hide Prompt" : "View Prompt"}</span>
+                      {showPromptPreview ? (
+                        <ChevronUp className="w-3.5 h-3.5" />
+                      ) : (
+                        <ChevronDown className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleCopyPrompt}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1a4d2e] text-white text-xs font-semibold hover:bg-[#143d24] transition"
+                    >
+                      {copiedPrompt ? (
+                        <>
+                          <Check className="w-3.5 h-3.5" />
+                          <span>Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5" />
+                          <span>Copy Prompt</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                {showPromptPreview && (
+                  <pre className="mt-3 p-3 rounded-lg bg-white border border-stone-200 text-[11px] leading-relaxed text-[#2D2A26] font-mono whitespace-pre-wrap max-h-48 overflow-y-auto">
+                    {BEST_PRACTICE_AI_PROMPT}
+                  </pre>
+                )}
+              </div>
+
+              {/* Step 2: Paste & Validate JSON */}
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label
+                    htmlFor="bp-json-import-input"
+                    className="block text-xs font-bold text-[#2D2A26] mb-0"
+                  >
+                    2. Paste JSON Output
+                  </label>
+                  {jsonInput.trim() && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setJsonInput("");
+                        setErrorMsg("");
+                      }}
+                      className="text-[11px] font-semibold text-[#5C5852] hover:text-[#2D2A26]"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+
+                <textarea
+                  id="bp-json-import-input"
+                  rows={8}
+                  value={jsonInput}
+                  onChange={(e) => {
+                    setJsonInput(e.target.value);
+                    if (errorMsg) setErrorMsg("");
+                  }}
+                  placeholder='Paste the JSON returned by Claude or Gemini here (e.g. [{"title": "...", "teacher": "..."}])'
+                  className="w-full px-3.5 py-2.5 bg-white border border-stone-300 rounded-xl text-xs font-mono text-[#2D2A26] placeholder-stone-400 focus:outline-none focus:ring-2 focus:ring-[#1a4d2e]/20 focus:border-[#1a4d2e]"
+                />
+              </div>
+
+              {/* Live Schema Validation Result */}
+              {!jsonValidation.isEmpty && !jsonValidation.valid && (
+                <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 space-y-1">
+                  <div className="flex items-center gap-2 font-semibold">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>JSON does not match the Best Practice schema</span>
+                  </div>
+                  <ul className="list-disc pl-5 space-y-0.5 mb-0 text-[11px]">
+                    {jsonValidation.errors.slice(0, 6).map((err, idx) => (
+                      <li key={idx}>{err}</li>
+                    ))}
+                    {jsonValidation.errors.length > 6 && (
+                      <li>
+                        And {jsonValidation.errors.length - 6} more issue(s)...
+                      </li>
+                    )}
+                  </ul>
+                </div>
+              )}
+
+              {jsonValidation.valid && (
+                <div className="p-3.5 rounded-xl bg-[#f0f7f2] border border-[#1a4d2e]/25 text-xs text-[#1a4d2e] space-y-1.5">
+                  <div className="flex items-center gap-2 font-semibold">
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>
+                      Schema verified — {jsonValidation.items.length} best{" "}
+                      {jsonValidation.items.length === 1 ? "practice" : "practices"} ready to import
+                    </span>
+                  </div>
+                  <div className="space-y-1 pl-6 text-[11px] text-[#2D2A26] max-h-32 overflow-y-auto">
+                    {jsonValidation.items.map((item, idx) => (
+                      <div key={idx} className="truncate">
+                        {idx + 1}. <span className="font-semibold">{item.title}</span> — {item.teacher}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* STEP 0: BASIC & PEDAGOGY */}
-          {activeStep === 0 && (
+          {entryMode === "manual" && activeStep === 0 && (
             <div className="space-y-5">
               {/* Practice Title */}
               <div>
@@ -375,7 +609,7 @@ export default function AddBestPracticeModal({ isOpen, onClose, onSubmit }) {
           )}
 
           {/* STEP 1: CURRICULUM & NEP */}
-          {activeStep === 1 && (
+          {entryMode === "manual" && activeStep === 1 && (
             <div className="space-y-6">
               {/* Focus Themes */}
               <div>
@@ -508,7 +742,7 @@ export default function AddBestPracticeModal({ isOpen, onClose, onSubmit }) {
           )}
 
           {/* STEP 2: TLP & EXECUTION */}
-          {activeStep === 2 && (
+          {entryMode === "manual" && activeStep === 2 && (
             <div className="space-y-5">
               {/* Learning Objectives */}
               <div>
@@ -624,7 +858,7 @@ export default function AddBestPracticeModal({ isOpen, onClose, onSubmit }) {
           )}
 
           {/* STEP 3: DOCUMENTATION & PHOTOS */}
-          {activeStep === 3 && (
+          {entryMode === "manual" && activeStep === 3 && (
             <div className="space-y-6">
               {/* Photo Upload Area */}
               <div>
@@ -730,48 +964,85 @@ export default function AddBestPracticeModal({ isOpen, onClose, onSubmit }) {
 
         {/* Modal Footer Controls */}
         <div className="px-6 py-4 border-t border-gray-200 bg-gray-50 flex items-center justify-between shrink-0">
-          <div>
-            {activeStep > 0 && (
-              <button
-                type="button"
-                onClick={() => setActiveStep((prev) => prev - 1)}
-                className="px-4 py-2 border border-gray-300 rounded-xl text-xs font-semibold text-[#5C5852] hover:bg-gray-100 transition"
-              >
-                Previous Step
-              </button>
-            )}
-          </div>
-
-          <div className="flex items-center gap-2">
-            {activeStep < 3 ? (
-              <button
-                type="button"
-                onClick={() => setActiveStep((prev) => prev + 1)}
-                className="px-5 py-2 bg-[#4A6741] text-white rounded-xl text-xs font-semibold hover:bg-[#2D3E27] transition shadow-sm"
-              >
-                Next Step
-              </button>
-            ) : (
+          {entryMode === "json" ? (
+            <>
               <button
                 type="button"
                 disabled={isSubmitting}
-                onClick={handleSubmit}
-                className="inline-flex items-center gap-2 px-5 py-2 bg-[#4A6741] text-white rounded-xl text-xs font-semibold hover:bg-[#2D3E27] transition shadow-sm disabled:opacity-50"
+                onClick={onClose}
+                className="px-4 py-2 border border-gray-300 rounded-xl text-xs font-semibold text-[#5C5852] hover:bg-gray-100 transition disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!jsonValidation.valid || isSubmitting}
+                onClick={handleJsonImportSubmit}
+                className="inline-flex items-center gap-2 px-5 py-2 bg-[#4A6741] text-white rounded-xl text-xs font-semibold hover:bg-[#2D3E27] transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isSubmitting ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Publishing...</span>
+                    <span>Importing...</span>
                   </>
                 ) : (
                   <>
                     <Plus className="w-4 h-4" />
-                    <span>Publish Best Practice</span>
+                    <span>
+                      {jsonValidation.valid && jsonValidation.items.length > 1
+                        ? `Import ${jsonValidation.items.length} Best Practices`
+                        : "Import to Database"}
+                    </span>
                   </>
                 )}
               </button>
-            )}
-          </div>
+            </>
+          ) : (
+            <>
+              <div>
+                {activeStep > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveStep((prev) => prev - 1)}
+                    className="px-4 py-2 border border-gray-300 rounded-xl text-xs font-semibold text-[#5C5852] hover:bg-gray-100 transition"
+                  >
+                    Previous Step
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2">
+                {activeStep < 3 ? (
+                  <button
+                    type="button"
+                    onClick={() => setActiveStep((prev) => prev + 1)}
+                    className="px-5 py-2 bg-[#4A6741] text-white rounded-xl text-xs font-semibold hover:bg-[#2D3E27] transition shadow-sm"
+                  >
+                    Next Step
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={handleSubmit}
+                    className="inline-flex items-center gap-2 px-5 py-2 bg-[#4A6741] text-white rounded-xl text-xs font-semibold hover:bg-[#2D3E27] transition shadow-sm disabled:opacity-50"
+                  >
+                    {isSubmitting ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>Publishing...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Plus className="w-4 h-4" />
+                        <span>Publish Best Practice</span>
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
+            </>
+          )}
         </div>
       </div>
     </div>,

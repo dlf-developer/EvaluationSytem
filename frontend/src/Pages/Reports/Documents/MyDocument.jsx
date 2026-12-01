@@ -173,7 +173,7 @@ const MyDocument = ({ data }) => {
   const className =
     typeof data?.className === "object" ? data.className.name : data?.className;
   const classSection = `${className ?? ""}/${data?.section ?? ""}`;
-  const formattedDate = getAllTimes(data?.date)?.formattedDate2 ?? "-";
+  const formattedDate = data?.date ? (getAllTimes(data.date)?.formattedDate2 ?? "-") : "-";
 
   const isTeacherCreator = !data?.teacherID && data?.isTeacher;
   const teacherName =

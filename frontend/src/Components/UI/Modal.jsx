@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { X, AlertTriangle, Info, CheckCircle2, XCircle } from "lucide-react";
 import Button from "./Button";
@@ -16,7 +17,7 @@ export const Modal = ({
   danger = false,
   okButtonProps = {},
   cancelButtonProps = {},
-  centered = false,
+  centered = true,
   closable = true,
   maskClosable = true,
   confirmLoading = false,
@@ -56,8 +57,8 @@ export const Modal = ({
     ...restCancelButtonProps
   } = cancelButtonProps || {};
 
-  return (
-    <div className="fixed inset-0 z-50 overflow-y-auto">
+  const modalNode = (
+    <div className="fixed inset-0 z-[1050] overflow-y-auto">
       {/* Backdrop */}
       <div
         className="fixed inset-0 bg-black/50 backdrop-blur-sm transition-opacity"
@@ -65,12 +66,13 @@ export const Modal = ({
       />
 
       <div
-        className={`flex min-h-full justify-center p-3 sm:p-4 text-center ${
+        className={`relative z-10 flex min-h-full w-full justify-center p-4 text-center ${
           centered ? "items-center" : "items-start pt-10 sm:pt-16"
         }`}
+        onClick={maskClosable ? onCancel : undefined}
       >
         <div
-          className={`relative transform overflow-hidden rounded-2xl bg-white text-left shadow-2xl transition-all w-full my-4 sm:my-6 border border-gray-100 flex flex-col max-h-[92vh] ${className}`}
+          className={`relative transform overflow-hidden rounded-2xl bg-white text-left shadow-2xl transition-all w-full mx-auto border border-gray-100 flex flex-col max-h-[90vh] ${className}`}
           style={{ ...widthStyle, ...style }}
           onClick={(e) => e.stopPropagation()}
         >
@@ -140,6 +142,11 @@ export const Modal = ({
       </div>
     </div>
   );
+
+  if (typeof document !== "undefined" && document.body) {
+    return createPortal(modalNode, document.body);
+  }
+  return modalNode;
 };
 
 const DEFAULT_METHOD_ICONS = {

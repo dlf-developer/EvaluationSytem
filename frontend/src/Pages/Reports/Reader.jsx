@@ -47,8 +47,10 @@ function Reader() {
   };
 
   useEffect(() => {
-    dispatch(GetSingleFormsOne(Id));
-  }, []);
+    if (Id) {
+      dispatch(GetSingleFormsOne(Id));
+    }
+  }, [Id, dispatch]);
 
   const getTotalScore = (type) => {
     const sectionData = GetSingleForms?.[type];

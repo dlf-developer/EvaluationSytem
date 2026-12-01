@@ -75,6 +75,10 @@ const Details = () => {
 
   const currentUser = getUserId();
   const GetUserAccess = currentUser?.access;
+  const isAdminEvaluator = (loaded) =>
+    GetUserAccess === UserRole[1] ||
+    (GetUserAccess === UserRole[0] && Boolean(loaded?.isTeacherComplete));
+  const isObserverMode = isAdminEvaluator(formDetails);
   const ObserverList = useSelector((state) => state.user.GetObserverLists);
 
   const steps = [
@@ -128,7 +132,7 @@ const Details = () => {
         setIsLoading(false);
 
         if (loadedForm) {
-          const isObserver = GetUserAccess === UserRole[1];
+          const isObserver = isAdminEvaluator(loadedForm);
           const isComplete = isObserver
             ? loadedForm.isCoordinatorComplete
             : loadedForm.isTeacherComplete;
@@ -212,7 +216,7 @@ const Details = () => {
             message.info("Form is already submitted!");
             navigate(`/fortnightly-monitor/report/${Id}`);
           } else if (
-            GetUserAccess === UserRole[1] &&
+            isObserver &&
             loadedForm.isCoordinatorComplete
           ) {
             message.info("Form is already submitted!");
@@ -317,7 +321,7 @@ const Details = () => {
   // Save Draft
   const saveDraft = async (answersToSave = answers, targetStep = currStep, showMessage = false) => {
     if (!Id || !GetUserAccess || hasSubmittedRef.current) return;
-    const isObserver = GetUserAccess === UserRole[1];
+    const isObserver = isObserverMode;
 
     const payload = {
       id: Id,
@@ -492,7 +496,7 @@ const Details = () => {
       return;
     }
 
-    const isObserver = GetUserAccess === UserRole[1];
+    const isObserver = isObserverMode;
     let payload = {
       id: Id,
       data: {},
@@ -503,7 +507,7 @@ const Details = () => {
         isCoordinatorComplete: true,
         observerForm: answers,
       };
-    } else if (!isObserver && !formDetails?.isTeacherComplete) {
+    } else if (GetUserAccess !== UserRole[1] && !formDetails?.isTeacherComplete) {
       payload.data = {
         isTeacherComplete: true,
         teacherForm: answers,
@@ -533,9 +537,21 @@ const Details = () => {
     hasSubmittedRef.current = true;
     setIsSubmitting(true);
     try {
-      const res = await dispatch(GetSingleFormComplete(payload));
+      const actionResult = await dispatch(GetSingleFormComplete(payload));
+      const resultPayload =
+        typeof actionResult?.unwrap === "function"
+          ? await actionResult.unwrap()
+          : actionResult?.error
+            ? (() => {
+                throw new Error(
+                  actionResult?.payload?.message ||
+                    actionResult?.error?.message ||
+                    "Error submitting the form."
+                );
+              })()
+            : actionResult?.payload;
 
-      if (res.payload?.message || res.payload?.form) {
+      if (resultPayload?.message || resultPayload?.form) {
         message.success("Form submitted successfully!");
         try {
           localStorage.removeItem(`fortnightly_monitor_draft_${Id}_${GetUserAccess}`);
@@ -545,18 +561,18 @@ const Details = () => {
         // Activity Record
         const receiverId =
           UserRole[2] === currentUser.access
-            ? res?.payload?.form?.coordinatorID?._id ||
-              res?.payload?.form?.userId?._id
+            ? resultPayload?.form?.coordinatorID?._id ||
+              resultPayload?.form?.userId?._id
             : formDetails?.teacherID?._id || formDetails?.userId?._id;
 
         const observerMessage = payload?.data?.className
           ? `${
-              res?.payload?.form?.teacherID?.name ||
-              res?.payload?.form?.userId?.name
+              resultPayload?.form?.teacherID?.name ||
+              resultPayload?.form?.userId?.name
             } has completed the Fortnightly Monitor Form for ${
-              res?.payload?.form?.className
-            } | ${res?.payload?.form?.section}`
-          : UserRole[1] === currentUser.access
+              resultPayload?.form?.className
+            } | ${resultPayload?.form?.section}`
+          : isObserver
             ? `You have completed the Fortnightly Monitor Form for ${formDetails?.className} | ${formDetails?.section}`
             : `${
                 formDetails?.teacherID?.name || formDetails?.userId?.name
@@ -565,8 +581,8 @@ const Details = () => {
               } | ${formDetails?.section}`;
 
         const teacherMessage = payload?.data?.className
-          ? `You have completed the Fortnightly Monitor Form for ${res?.payload?.form?.className} | ${res?.payload?.form?.section}`
-          : UserRole[1] === currentUser.access
+          ? `You have completed the Fortnightly Monitor Form for ${resultPayload?.form?.className} | ${resultPayload?.form?.section}`
+          : isObserver
             ? `${
                 formDetails?.coordinatorID?.name || formDetails?.userId?.name
               } has completed the Fortnightly Monitor Form for ${
@@ -582,7 +598,7 @@ const Details = () => {
           reciverId: receiverId,
           senderId: currentUser?.id,
           fromNo: 1,
-          data: res.payload,
+          data: resultPayload,
         };
 
         await dispatch(CreateActivityApi(activity)).catch((actErr) =>
@@ -590,11 +606,11 @@ const Details = () => {
         );
         navigate(`/fortnightly-monitor/report/${Id}`);
       } else {
-        throw new Error(res.payload?.message || res.error?.message || "Error submitting the form.");
+        throw new Error("Error submitting the form.");
       }
     } catch (error) {
       console.error("Submission error:", error);
-      message.error(error.message || "An error occurred during submission.");
+      message.error(error?.message || "An error occurred during submission.");
       hasSubmittedRef.current = false;
       setIsSubmitting(false);
     }
@@ -970,8 +986,8 @@ const Details = () => {
                     {/* Sidebar: Observer View (When observer is observing teacher responses) */}
                     <Col xs={24} lg={10}>
                       <div className="sticky-sidebar" style={{ position: "sticky", top: "24px" }}>
-                        {(GetUserAccess === UserRole[2] && !formDetails?.isCoordinatorComplete) ||
-                        (GetUserAccess === UserRole[1] && !formDetails?.isTeacherComplete) ? (
+                        {(!isObserverMode && !formDetails?.isCoordinatorComplete) ||
+                        (isObserverMode && !formDetails?.isTeacherComplete) ? (
                           <div className="empty-state" style={{
                             background: "#fff",
                             padding: "40px 20px",
@@ -982,7 +998,7 @@ const Details = () => {
                             <Empty
                               image={Empty.PRESENTED_IMAGE_SIMPLE}
                               description={
-                                GetUserAccess === UserRole[1]
+                                isObserverMode
                                   ? "Waiting for teacher response"
                                   : "Coordinator observation will appear after review"
                               }
@@ -990,7 +1006,7 @@ const Details = () => {
                           </div>
                         ) : null}
 
-                        {GetUserAccess === UserRole[1] && formDetails?.isTeacherComplete && (
+                        {isObserverMode && formDetails?.isTeacherComplete && (
                           <div className="response-section" style={{
                             background: "#fff",
                             padding: "20px",
@@ -1190,7 +1206,7 @@ const Details = () => {
                 }}>
                   <div>
                     <div style={{ fontSize: "14px", color: "#6b7280" }}>
-                      {GetUserAccess === UserRole[1] ? "Observer Score" : "Self Assessment Score"}
+                      {isObserverMode ? "Observer Score" : "Self Assessment Score"}
                     </div>
                     <div style={{ fontSize: "28px", fontWeight: 800, color: "#111827" }}>
                       {selfScore} <span style={{ fontSize: "16px", color: "#9ca3af", fontWeight: 500 }}>/ {outOfScore}</span>
@@ -1430,7 +1446,7 @@ const Details = () => {
                     All {activeQuestions.length} questions have been completed!
                   </p>
                   <p style={{ color: "#4b5563" }}>
-                    {GetUserAccess === UserRole[1] ? "Observer Score" : "Self Assessment Score"}: <strong>{selfScore} / {outOfScore}</strong>.
+                    {isObserverMode ? "Observer Score" : "Self Assessment Score"}: <strong>{selfScore} / {outOfScore}</strong>.
                   </p>
                   <p style={{ color: "#4b5563" }}>
                     Once submitted, your evaluation will be finalized and marked complete.

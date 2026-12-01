@@ -19,7 +19,7 @@ import {
 } from "../../Components/UI/Icons";
 import { Box, Flex, Heading, Text, HStack, Stack, Tag } from "@chakra-ui/react";
 import * as XLSX from "xlsx";
-import { Download } from "lucide-react";
+import { Download, UserPlus } from "lucide-react";
 import { useDispatch, useSelector } from "react-redux";
 import { BulkUserCreate, DeleteUser, GetUserList } from "../../redux/userSlice";
 import { getAllTimes, isDualRoleUser, normalizeUserAccess } from "../../Utils/auth";
@@ -321,7 +321,23 @@ function Users() {
       {/* Create User Modal */}
       <Modal
         footer={null}
-        title={<Text fontSize="xl" fontWeight="bold">Create New User</Text>}
+        width={680}
+        destroyOnClose
+        title={
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-[#4A6741]/10 text-[#1a4d2e] flex items-center justify-center shrink-0">
+              <UserPlus className="w-4 h-4" />
+            </div>
+            <div>
+              <div className="text-base font-bold text-[#2D2A26] leading-tight">
+                Create New User
+              </div>
+              <p className="text-xs text-[#5C5852] mt-0.5 mb-0 leading-none">
+                Set up credentials, role assignment, and portal privileges
+              </p>
+            </div>
+          </div>
+        }
         open={open}
         confirmLoading={loadingAction}
         onCancel={() => setOpen(false)}

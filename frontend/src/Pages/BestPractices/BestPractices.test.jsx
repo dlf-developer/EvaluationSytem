@@ -6,8 +6,10 @@ import { getUserId } from "../../Utils/auth";
 import {
   fetchAllBestPractices,
   createBestPracticeApi,
+  createBestPracticesBulkApi,
 } from "../../redux/bestPracticesApi";
 import testPractices from "./bestPracticesTestData.json";
+import { parseAndValidateBestPracticesJson } from "./bestPracticeSchema";
 
 jest.mock("../../Utils/auth", () => ({
   getUserId: jest.fn(() => ({ access: "Teacher" })),
@@ -17,6 +19,7 @@ jest.mock("../../redux/bestPracticesApi", () => ({
   __esModule: true,
   fetchAllBestPractices: jest.fn(),
   createBestPracticeApi: jest.fn(),
+  createBestPracticesBulkApi: jest.fn(),
 }));
 
 // Mock lucide-react icons for Jest
@@ -56,6 +59,15 @@ describe("BestPractices Component", () => {
         id: 999,
         createdAt: new Date().toISOString(),
       })
+    );
+    createBestPracticesBulkApi.mockImplementation((items) =>
+      Promise.resolve(
+        items.map((item, idx) => ({
+          ...item,
+          id: 1000 + idx,
+          createdAt: new Date().toISOString(),
+        }))
+      )
     );
   });
 
@@ -369,5 +381,97 @@ describe("BestPractices Component", () => {
     expect(clickSpy).toHaveBeenCalled();
 
     document.createElement.mockRestore();
+  });
+
+  test("validates pasted Best Practice JSON against schema and rejects invalid/unknown fields", () => {
+    const missingRequired = parseAndValidateBestPracticesJson(
+      JSON.stringify([{ title: "Only Title" }])
+    );
+    expect(missingRequired.valid).toBe(false);
+    expect(missingRequired.errors.some((e) => e.includes('"teacher"'))).toBe(true);
+
+    const unknownField = parseAndValidateBestPracticesJson(
+      JSON.stringify([{ title: "Valid", teacher: "Meera", extraHallucination: "nope" }])
+    );
+    expect(unknownField.valid).toBe(false);
+    expect(unknownField.errors.some((e) => e.includes("extraHallucination"))).toBe(true);
+
+    const fencedValid = parseAndValidateBestPracticesJson(
+      '```json\n{"title": "Story Circle", "teacher": "Ritu", "grade": ["Primary (I–V)"]}\n```'
+    );
+    expect(fencedValid.valid).toBe(true);
+    expect(fencedValid.items).toHaveLength(1);
+    expect(fencedValid.items[0].grade).toEqual(["Primary (I–V)"]);
+  });
+
+  test("admin can switch to AI Prompt & JSON Import tab, validate schema, and bulk import multiple practices", async () => {
+    getUserId.mockReturnValue({ access: "Superadmin" });
+    Object.assign(navigator, {
+      clipboard: { writeText: jest.fn().mockResolvedValue(undefined) },
+    });
+
+    renderWithRouter();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("results-count")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /add best practice/i }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /ai prompt & json import/i })
+    );
+
+    // Copy prompt
+    fireEvent.click(screen.getByRole("button", { name: /copy prompt/i }));
+    await waitFor(() => {
+      expect(navigator.clipboard.writeText).toHaveBeenCalled();
+    });
+
+    // Paste invalid JSON first -> import button stays disabled
+    const jsonBox = screen.getByLabelText(/2\. Paste JSON Output/i);
+    fireEvent.change(jsonBox, {
+      target: { value: '[{"title": "Missing Teacher"}]' },
+    });
+    expect(
+      screen.getByText(/JSON does not match the Best Practice schema/i)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /import to database/i })
+    ).toBeDisabled();
+
+    // Paste valid multi-practice JSON
+    const validBatch = [
+      {
+        title: "Inquiry Gallery Walk",
+        teacher: "Neha Gupta",
+        brief: "Students rotate through inquiry stations and critique peer hypotheses.",
+        grade: ["Middle (VI–VIII)"],
+      },
+      {
+        title: "Daily Number Talks",
+        teacher: "Karan Mehta",
+        brief: "Mental math routines building number sense in 10 minutes.",
+        grade: ["Primary (I–V)"],
+      },
+    ];
+    fireEvent.change(jsonBox, { target: { value: JSON.stringify(validBatch) } });
+
+    expect(
+      screen.getByText(/Schema verified — 2 best practices ready to import/i)
+    ).toBeInTheDocument();
+
+    const importBtn = screen.getByRole("button", {
+      name: /import 2 best practices/i,
+    });
+    expect(importBtn).not.toBeDisabled();
+    fireEvent.click(importBtn);
+
+    await waitFor(() => {
+      expect(createBestPracticesBulkApi).toHaveBeenCalledTimes(1);
+    });
+    await waitFor(() => {
+      expect(screen.getByText("Inquiry Gallery Walk")).toBeInTheDocument();
+      expect(screen.getByText("Daily Number Talks")).toBeInTheDocument();
+    });
   });
 });
