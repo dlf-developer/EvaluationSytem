@@ -7,6 +7,7 @@ import React, {
   useEffect,
 } from "react";
 import { HelpCircle } from "lucide-react";
+import { sanitizeEmail } from "../../Utils/email";
 
 export const FormContext = createContext(null);
 export const FormListContext = createContext(null);
@@ -460,6 +461,12 @@ export const FormItem = ({
 
   const isRequired = rules && rules.some((r) => r.required);
 
+  const isEmailField =
+    String(key || "").toLowerCase() === "email" ||
+    (React.isValidElement(children) &&
+      (children.props?.type === "email" ||
+        String(children.props?.autoComplete || "").toLowerCase() === "email"));
+
   const handleChange = (valOrEvent) => {
     let newVal = valOrEvent;
     if (valOrEvent && valOrEvent.target) {
@@ -467,6 +474,14 @@ export const FormItem = ({
         valOrEvent.target.type === "checkbox"
           ? valOrEvent.target.checked
           : valOrEvent.target.value;
+      if (isEmailField && typeof newVal === "string") {
+        newVal = sanitizeEmail(newVal);
+        if (valOrEvent.target.value !== newVal) {
+          valOrEvent.target.value = newVal;
+        }
+      }
+    } else if (isEmailField && typeof newVal === "string") {
+      newVal = sanitizeEmail(newVal);
     }
     if (resolvedName && form) {
       form.setFieldValue(resolvedName, newVal);

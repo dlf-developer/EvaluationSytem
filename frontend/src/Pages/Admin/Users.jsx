@@ -22,7 +22,7 @@ import * as XLSX from "xlsx";
 import { Download, UserPlus } from "lucide-react";
 import { useDispatch, useSelector } from "react-redux";
 import { BulkUserCreate, DeleteUser, GetUserList } from "../../redux/userSlice";
-import { getAllTimes, isDualRoleUser, normalizeUserAccess } from "../../Utils/auth";
+import { getAllTimes, isDualRoleUser, normalizeUserAccess, sanitizeEmail } from "../../Utils/auth";
 import CreateUserForm from "../../Components/CreateUserForm";
 import { recordFileDownloadAudit } from "../../Utils/auditLogger";
 import EditUserModal from "../../Components/EditUserModal";
@@ -212,6 +212,9 @@ function Users() {
         const jsonData = XLSX.utils.sheet_to_json(sheet);
         const isValid = jsonData.every((row) => {
           if (!row.customId) row.customId = generateRandomString();
+          if (typeof row.email === "string") {
+            row.email = sanitizeEmail(row.email);
+          }
           return ["employeeId", "customId", "name", "email", "mobile", "access", "designation", "password"].every(
             (key) => key in row && row[key] !== null && row[key] !== ""
           );

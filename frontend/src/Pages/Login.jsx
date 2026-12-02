@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useDispatch } from "react-redux";
 import { SendLoginOTP, VerifyLoginOTP, UserLogin } from "../redux/userSlice";
 import { message, Modal } from "../Components/UI";
+import { sanitizeEmail } from "../Utils/auth";
 import { ExclamationCircleFilled } from "../Components/UI/Icons";
 import {
   Box,
@@ -443,9 +444,12 @@ function Login() {
                       </InputLeftElement>
                       <Input
                         id="login-email"
+                        type="email"
+                        autoComplete="email"
                         placeholder="Email Address"
                         value={email}
-                        onChange={(e) => setEmail(e.target.value)}
+                        onChange={(e) => setEmail(sanitizeEmail(e.target.value))}
+                        onBlur={(e) => setEmail(sanitizeEmail(e.target.value))}
                         focusBorderColor="brand.primary"
                         borderColor="gray.300"
                         _hover={{ borderColor: "brand.secondary" }}

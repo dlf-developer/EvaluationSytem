@@ -20,6 +20,7 @@ import {
   UserOutlined,
   MailOutlined,
 } from "../Components/UI/Icons";
+import { sanitizeEmail } from "../Utils/auth";
 
 function Register() {
   const [name, setName] = useState("");
@@ -168,9 +169,12 @@ function Register() {
                     />
                   </InputLeftElement>
                   <Input
+                    type="email"
+                    autoComplete="email"
                     placeholder="Email Address"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => setEmail(sanitizeEmail(e.target.value))}
+                    onBlur={(e) => setEmail(sanitizeEmail(e.target.value))}
                     focusBorderColor="brand.primary"
                     borderColor="gray.300"
                     _hover={{ borderColor: "brand.secondary" }}

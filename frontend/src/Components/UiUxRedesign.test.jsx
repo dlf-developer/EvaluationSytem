@@ -86,7 +86,7 @@ jest.mock("./SmartTable", () => {
 });
 
 import ModernRadioGroup from "./ModernRadioGroup";
-import { Password } from "./UI/Inputs";
+import { Form, Input, Password } from "./UI";
 import ClassSectionPage from "../Pages/Admin/ClassSectionPage";
 import { getClassSectionColumns } from "./SmartTable/tableColumns";
 import userReducer from "../redux/userSlice";
@@ -221,5 +221,25 @@ describe("Redesigned UI/UX components", () => {
       onDelete: jest.fn(),
     });
     expect(cols).toHaveLength(4);
+  });
+
+  test("Email inputs automatically strip leading, trailing, and pasted whitespace", () => {
+    const handleFinish = jest.fn();
+    render(
+      <Form onFinish={handleFinish}>
+        <Form.Item name="email" label="Email Address">
+          <Input placeholder="user@dlps.co.in" />
+        </Form.Item>
+        <Input type="email" placeholder="standalone-email" />
+      </Form>
+    );
+
+    const formEmail = screen.getByPlaceholderText("user@dlps.co.in");
+    fireEvent.change(formEmail, { target: { value: "  anita.sharma@dlps.co.in   " } });
+    expect(formEmail.value).toBe("anita.sharma@dlps.co.in");
+
+    const standaloneEmail = screen.getByPlaceholderText("standalone-email");
+    fireEvent.change(standaloneEmail, { target: { value: "   admin@dlps.co.in  " } });
+    expect(standaloneEmail.value).toBe("admin@dlps.co.in");
   });
 });

@@ -23,6 +23,7 @@ import {
 import { AntDesignOutlined, UserOutlined, LockOutlined, KeyOutlined } from "../Components/UI/Icons";
 import { HiOutlineEye, HiOutlineEyeOff } from "react-icons/hi";
 import { axiosInstance } from "../redux/instence";
+import { sanitizeEmail } from "../Utils/auth";
 
 function ForgetPassword() {
   const [email, setEmail] = useState("");
@@ -41,7 +42,7 @@ function ForgetPassword() {
   useEffect(() => {
     const searchParams = new URLSearchParams(location.search);
     if (searchParams.get("email")) {
-      setEmail(searchParams.get("email"));
+      setEmail(sanitizeEmail(searchParams.get("email")));
     }
   }, [location.search]);
 
@@ -228,9 +229,12 @@ function ForgetPassword() {
                         />
                       </InputLeftElement>
                       <Input
+                        type="email"
+                        autoComplete="email"
                         placeholder="Email Address"
                         value={email}
-                        onChange={(e) => setEmail(e.target.value)}
+                        onChange={(e) => setEmail(sanitizeEmail(e.target.value))}
+                        onBlur={(e) => setEmail(sanitizeEmail(e.target.value))}
                         focusBorderColor="brand.primary"
                         borderColor="gray.300"
                         _hover={{ borderColor: "brand.secondary" }}

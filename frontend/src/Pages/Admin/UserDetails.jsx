@@ -18,6 +18,7 @@ import {
   buildUserRolePayload,
   isDualRoleUser,
   normalizeUserAccess,
+  sanitizeEmail,
 } from "../../Utils/auth";
 import {
   Box,
@@ -67,13 +68,17 @@ const UserDetails = () => {
   }, [id, dispatch]);
 
   const renderEditableField = (label, value, fieldKey, validationRules) => {
+    const isEmail = fieldKey === "email";
     return editStatus ? (
       <Input
+        type={isEmail ? "email" : undefined}
+        name={fieldKey}
         defaultValue={value || ""}
         placeholder={label}
-        onBlur={(e) =>
-          handleFieldChange(fieldKey, e.target.value, validationRules)
-        }
+        onBlur={(e) => {
+          const val = isEmail ? sanitizeEmail(e.target.value) : e.target.value;
+          handleFieldChange(fieldKey, val, validationRules);
+        }}
         style={{ width: "100%" }}
       />
     ) : (
@@ -81,7 +86,8 @@ const UserDetails = () => {
     );
   };
 
-  const handleFieldChange = (field, value, validationRules) => {
+  const handleFieldChange = (field, rawValue, validationRules) => {
+    const value = field === "email" ? sanitizeEmail(rawValue) : rawValue;
     // Field validation logic
     const error = validateField(value, validationRules);
     setErrors((prevErrors) => ({

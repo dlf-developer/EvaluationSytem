@@ -1,5 +1,6 @@
 import {jwtDecode} from "jwt-decode";
 import { recordRoleSwitchAudit } from "./auditLogger";
+export { sanitizeEmail } from "./email";
 
 
 

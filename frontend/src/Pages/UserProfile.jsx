@@ -393,6 +393,8 @@ const UserProfile = () => {
                     ]}
                   >
                     <Input
+                      type="email"
+                      autoComplete="email"
                       style={{ borderRadius: "8px", padding: "10px 14px" }}
                       placeholder="Enter your email"
                     />

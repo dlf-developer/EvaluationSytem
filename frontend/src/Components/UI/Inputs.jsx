@@ -1,20 +1,59 @@
 import React, { forwardRef, useEffect, useRef, useState } from "react";
 import { Eye, EyeOff, Check, Minus } from "lucide-react";
 import { Select, Option } from "./Select";
+import { sanitizeEmail } from "../../Utils/email";
 
 export { Select, Option };
 
 export const Input = forwardRef(
-  ({ size = "middle", className = "", error, ...props }, ref) => {
+  ({ size = "middle", className = "", error, onChange, onBlur, value, defaultValue, ...props }, ref) => {
     const sizeClasses = {
       small: "h-8 py-1 px-2.5 text-xs",
       middle: "h-9 py-1.5 px-3 text-sm",
       large: "h-10 py-2 px-3.5 text-sm",
     };
 
+    const isEmailField =
+      props.type === "email" ||
+      String(props.name || "").toLowerCase() === "email" ||
+      String(props.autoComplete || "").toLowerCase() === "email";
+
+    const cleanEventEmail = (e) => {
+      if (!isEmailField || !e?.target || typeof e.target.value !== "string") return false;
+      const clipped = sanitizeEmail(e.target.value);
+      if (clipped !== e.target.value) {
+        e.target.value = clipped;
+        return true;
+      }
+      return false;
+    };
+
+    const handleChange = (e) => {
+      cleanEventEmail(e);
+      onChange?.(e);
+    };
+
+    const handleBlur = (e) => {
+      if (cleanEventEmail(e)) {
+        onChange?.(e);
+      }
+      onBlur?.(e);
+    };
+
+    const normalizedValue =
+      isEmailField && typeof value === "string" ? sanitizeEmail(value) : value;
+    const normalizedDefaultValue =
+      isEmailField && typeof defaultValue === "string"
+        ? sanitizeEmail(defaultValue)
+        : defaultValue;
+
     return (
       <input
         ref={ref}
+        value={normalizedValue}
+        defaultValue={normalizedDefaultValue}
+        onChange={handleChange}
+        onBlur={handleBlur}
         className={`w-full rounded-lg border bg-white text-gray-900 shadow-xs transition-all placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1a4d2e]/15 disabled:bg-gray-50 disabled:text-gray-400 disabled:cursor-not-allowed ${
           error ? "border-red-500 focus:border-red-500" : "border-gray-300 focus:border-[#1a4d2e] hover:border-gray-400"
         } ${sizeClasses[size] || sizeClasses.middle} ${className}`}
