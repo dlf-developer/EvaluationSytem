@@ -1,4 +1,5 @@
 const BestPractice = require('../models/BestPractice');
+const { recordAuditLog } = require('../utils/auditLogger');
 
 const ALLOWED_FIELDS = new Set([
     'id',
@@ -158,6 +159,21 @@ exports.createBestPractice = async (req, res) => {
 
         const saved = await newPractice.save();
 
+        recordAuditLog({
+            req,
+            action: 'CREATE',
+            module: 'Best Practices',
+            targetId: String(saved.id || saved._id),
+            details: `Added best practice "${saved.title}" by ${saved.teacher}`,
+            changes: [
+                { field: 'title', oldValue: null, newValue: saved.title },
+                { field: 'teacher', oldValue: null, newValue: saved.teacher },
+                { field: 'grade', oldValue: null, newValue: (saved.grade || []).join(', ') || 'All Grades' },
+                { field: 'theme', oldValue: null, newValue: (saved.theme || []).join(', ') || 'None' },
+                { field: 'pedagogy', oldValue: null, newValue: (saved.pedagogy || []).join(', ') || 'None' },
+            ],
+        });
+
         return res.status(201).json({
             success: true,
             message: 'Best practice added successfully.',
@@ -240,6 +256,18 @@ exports.createBestPracticesBulk = async (req, res) => {
 
         const saved = await BestPractice.insertMany(docsToInsert, { ordered: true });
 
+        recordAuditLog({
+            req,
+            action: 'BULK_CREATE',
+            module: 'Best Practices',
+            targetId: `batch-${saved.length}`,
+            details: `Bulk imported ${saved.length} best practice${saved.length > 1 ? 's' : ''}`,
+            changes: [
+                { field: 'count', oldValue: 0, newValue: saved.length },
+                { field: 'titles', oldValue: null, newValue: saved.map((item) => item.title).join('; ') },
+            ],
+        });
+
         return res.status(201).json({
             success: true,
             count: saved.length,
@@ -279,6 +307,20 @@ exports.deleteBestPractice = async (req, res) => {
                 message: 'Best practice not found.',
             });
         }
+
+        recordAuditLog({
+            req,
+            action: 'DELETE',
+            module: 'Best Practices',
+            targetId: String(deleted.id || deleted._id),
+            details: `Deleted best practice "${deleted.title}" (by ${deleted.teacher})`,
+            changes: [
+                { field: 'title', oldValue: deleted.title, newValue: null },
+                { field: 'teacher', oldValue: deleted.teacher, newValue: null },
+                { field: 'grade', oldValue: (deleted.grade || []).join(', ') || 'None', newValue: null },
+                { field: 'theme', oldValue: (deleted.theme || []).join(', ') || 'None', newValue: null },
+            ],
+        });
 
         return res.status(200).json({
             success: true,

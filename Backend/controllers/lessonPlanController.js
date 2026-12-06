@@ -267,12 +267,14 @@ exports.createLessonPlan = async (req, res) => {
     }
 
     let replaced = false;
+    const replacedPlanIds = [];
     for (const existing of overlappingPlans) {
       const remainingSections = existing.sections.filter(
         (sec) => !metaValidation.sections.includes(sec)
       );
       if (remainingSections.length < existing.sections.length) {
         replaced = true;
+        replacedPlanIds.push(String(existing._id));
       }
       if (remainingSections.length === 0) {
         await LessonPlan.findByIdAndDelete(existing._id);
@@ -312,7 +314,18 @@ exports.createLessonPlan = async (req, res) => {
       action: 'CREATE',
       module: 'Lesson Plans',
       targetId: String(created._id),
-      details: `${replaced ? 'Replaced' : 'Uploaded'} lesson plan for ${metaValidation.classDoc.className} (${metaValidation.sections.join(', ')}) - ${metaValidation.subject} [Week ${weekInfo.weekNumber}]`,
+      details: `${replaced ? 'Replaced' : 'Uploaded'} lesson plan "${cleanTopic}" for ${metaValidation.classDoc.className} (${metaValidation.sections.join(', ')}) - ${metaValidation.subject} [Week ${weekInfo.weekNumber}]`,
+      changes: [
+        { field: 'className', oldValue: null, newValue: metaValidation.classDoc.className },
+        { field: 'sections', oldValue: null, newValue: metaValidation.sections.join(', ') },
+        { field: 'subject', oldValue: null, newValue: metaValidation.subject },
+        { field: 'topic', oldValue: null, newValue: cleanTopic },
+        { field: 'weekNumber', oldValue: null, newValue: weekInfo.weekNumber },
+        { field: 'periods', oldValue: null, newValue: parsedPeriods },
+        { field: 'stimuli', oldValue: null, newValue: stimuli.join(', ') },
+        { field: 'fileName', oldValue: null, newValue: uploadedMeta.originalName },
+        ...(replaced ? [{ field: 'replacedPlanIds', oldValue: replacedPlanIds.join(', '), newValue: String(created._id) }] : []),
+      ],
     });
 
     return res.status(201).json({
@@ -458,7 +471,21 @@ exports.updateLessonPlan = async (req, res) => {
       updatePayload.file = newFileMeta;
     }
 
-    const changes = calculateDiff(existing, updatePayload);
+    const changes = calculateDiff(existing, updatePayload, [
+      '_id',
+      '__v',
+      'createdAt',
+      'updatedAt',
+      'updatedBy',
+      'file',
+    ]);
+    if (newFileMeta) {
+      changes.push({
+        field: 'fileName',
+        oldValue: existing.file?.originalName || 'None',
+        newValue: newFileMeta.originalName || 'Updated File',
+      });
+    }
     const updated = await LessonPlan.findByIdAndUpdate(
       existing._id,
       { $set: updatePayload },
@@ -522,6 +549,13 @@ exports.deleteLessonPlan = async (req, res) => {
       module: 'Lesson Plans',
       targetId: String(existing._id),
       details: `Deleted lesson plan "${existing.topic}" (${existing.className} - ${existing.subject})`,
+      changes: [
+        { field: 'className', oldValue: existing.className, newValue: null },
+        { field: 'sections', oldValue: (existing.sections || []).join(', '), newValue: null },
+        { field: 'subject', oldValue: existing.subject, newValue: null },
+        { field: 'topic', oldValue: existing.topic, newValue: null },
+        { field: 'fileName', oldValue: existing.file?.originalName || 'None', newValue: null },
+      ],
     });
 
     return res.status(200).json({
@@ -577,6 +611,20 @@ exports.serveLessonPlanFile = async (req, res) => {
         module: 'Lesson Plans',
         targetId: String(plan._id),
         details: `Downloaded lesson plan file "${downloadName}" (${plan.className} - ${plan.subject})`,
+        changes: [
+          { field: 'fileName', oldValue: null, newValue: downloadName },
+          { field: 'fileType', oldValue: null, newValue: plan.file?.fileType || 'unknown' },
+          { field: 'className', oldValue: null, newValue: plan.className },
+          { field: 'subject', oldValue: null, newValue: plan.subject },
+        ],
+      });
+    } else {
+      recordAuditLog({
+        req,
+        action: 'VIEW',
+        module: 'Lesson Plans',
+        targetId: String(plan._id),
+        details: `Viewed lesson plan file "${downloadName}" (${plan.className} - ${plan.subject})`,
       });
     }
 
@@ -609,6 +657,14 @@ exports.getLessonPlanPreview = async (req, res) => {
     const safeName = path.basename(plan.file.storedName);
     const fullPath = path.join(LESSON_PLAN_UPLOAD_DIR, safeName);
     const preview = buildLessonPlanPreview(fullPath, plan.file.fileType);
+
+    recordAuditLog({
+      req,
+      action: 'VIEW',
+      module: 'Lesson Plans',
+      targetId: String(plan._id),
+      details: `Previewed lesson plan "${plan.topic}" (${plan.className} - ${plan.subject})`,
+    });
 
     return res.status(200).json({
       success: true,

@@ -22,6 +22,12 @@ jest.mock("../../redux/bestPracticesApi", () => ({
   createBestPracticesBulkApi: jest.fn(),
 }));
 
+jest.mock("../../Utils/auditLogger", () => ({
+  recordFileDownloadAudit: jest.fn(),
+  recordViewAudit: jest.fn(),
+  recordClientAudit: jest.fn(),
+}));
+
 // Mock lucide-react icons for Jest
 jest.mock("lucide-react", () => {
   const React = require("react");

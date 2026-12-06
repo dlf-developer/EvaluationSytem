@@ -147,6 +147,22 @@ export default function TeacherPortfolio() {
                     {data?.summary?.commendationsCount || 0}
                   </Heading>
                 </Box>
+                <Box p={3} bg="teal.50" borderRadius="xl" border="1px solid" borderColor="teal.200" minW="130px" textAlign="center">
+                  <Text fontSize="xs" color="teal.700" fontWeight="medium">
+                    Lesson Plans
+                  </Text>
+                  <Heading size="lg" color="teal.800" mt={1}>
+                    {data?.summary?.lessonPlansCount || 0}
+                  </Heading>
+                </Box>
+                <Box p={3} bg="orange.50" borderRadius="xl" border="1px solid" borderColor="orange.200" minW="130px" textAlign="center">
+                  <Text fontSize="xs" color="orange.700" fontWeight="medium">
+                    Best Practices
+                  </Text>
+                  <Heading size="lg" color="orange.800" mt={1}>
+                    {data?.summary?.bestPracticesCount || 0}
+                  </Heading>
+                </Box>
               </Flex>
             </Flex>
           </Box>

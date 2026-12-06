@@ -63,6 +63,11 @@ export default function AuditLogs() {
     createCount: 0,
     updateCount: 0,
     deleteCount: 0,
+    downloadCount: 0,
+    reminderCount: 0,
+    viewCount: 0,
+    lessonPlansCount: 0,
+    bestPracticesCount: 0,
     todayCount: 0,
   });
   const [loading, setLoading] = useState(false);
@@ -620,6 +625,65 @@ export default function AuditLogs() {
         </Box>
       </SimpleGrid>
 
+      {/* ── Monitored Content Streams Quick-Filter Strip ────────────────────── */}
+      <Flex
+        wrap="wrap"
+        align="center"
+        justify="space-between"
+        gap={3}
+        bg="#FAFBF9"
+        px={4}
+        py={2.5}
+        rounded="xl"
+        border="1px solid"
+        borderColor="stone.200"
+        mb={4}
+      >
+        <HStack spacing={2} wrap="wrap">
+          <Text fontSize="11px" fontWeight="700" color="gray.600" textTransform="uppercase" letterSpacing="wider">
+            Monitored Streams:
+          </Text>
+          <ChakraButton
+            size="xs"
+            rounded="full"
+            variant={moduleFilter === "Lesson Plans" ? "solid" : "outline"}
+            bg={moduleFilter === "Lesson Plans" ? "#1a4d2e" : "white"}
+            color={moduleFilter === "Lesson Plans" ? "white" : "#1a4d2e"}
+            borderColor="#4A6741"
+            onClick={() =>
+              setModuleFilter((prev) => (prev === "Lesson Plans" ? "" : "Lesson Plans"))
+            }
+          >
+            Lesson Plans ({stats.lessonPlansCount || 0})
+          </ChakraButton>
+          <ChakraButton
+            size="xs"
+            rounded="full"
+            variant={moduleFilter === "Best Practices" ? "solid" : "outline"}
+            bg={moduleFilter === "Best Practices" ? "#1a4d2e" : "white"}
+            color={moduleFilter === "Best Practices" ? "white" : "#1a4d2e"}
+            borderColor="#4A6741"
+            onClick={() =>
+              setModuleFilter((prev) => (prev === "Best Practices" ? "" : "Best Practices"))
+            }
+          >
+            Best Practices ({stats.bestPracticesCount || 0})
+          </ChakraButton>
+          <ChakraButton
+            size="xs"
+            rounded="full"
+            variant={actionFilter === "VIEW" ? "solid" : "outline"}
+            colorScheme="purple"
+            onClick={() => setActionFilter((prev) => (prev === "VIEW" ? "" : "VIEW"))}
+          >
+            File / Practice Views ({stats.viewCount || 0})
+          </ChakraButton>
+        </HStack>
+        <Text fontSize="11px" color="gray.500">
+          Tracks uploads, views, downloads, edits, and deletions in real time
+        </Text>
+      </Flex>
+
       {/* ── Filter Toolbar ─────────────────────────────────────────────────── */}
       <Flex
         direction={{ base: "column", md: "row" }}
@@ -673,6 +737,8 @@ export default function AuditLogs() {
             placeholder="All Modules"
             options={[
               { value: "", label: "All Modules" },
+              { value: "Lesson Plans", label: "Lesson Plans" },
+              { value: "Best Practices", label: "Best Practices" },
               { value: "Notebook Checking", label: "Notebook Checking" },
               { value: "Classroom Walkthrough", label: "Classroom Walkthrough" },
               { value: "Fortnightly Monitor", label: "Fortnightly Monitor" },

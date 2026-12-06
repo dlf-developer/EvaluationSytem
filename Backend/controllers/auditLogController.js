@@ -149,6 +149,9 @@ exports.getAuditStats = async (req, res) => {
       downloadCount,
       reminderCount,
       todayCount,
+      viewCount,
+      lessonPlansCount,
+      bestPracticesCount,
     ] = await Promise.all([
       AuditLog.countDocuments(),
       AuditLog.countDocuments({ action: 'LOGIN' }),
@@ -158,6 +161,9 @@ exports.getAuditStats = async (req, res) => {
       AuditLog.countDocuments({ action: { $in: ['DOWNLOAD', 'EXPORT'] } }),
       AuditLog.countDocuments({ action: 'REMINDER' }),
       AuditLog.countDocuments({ createdAt: { $gte: startOfToday } }),
+      AuditLog.countDocuments({ action: 'VIEW' }),
+      AuditLog.countDocuments({ module: 'Lesson Plans' }),
+      AuditLog.countDocuments({ module: 'Best Practices' }),
     ]);
 
     res.status(200).json({
@@ -171,6 +177,9 @@ exports.getAuditStats = async (req, res) => {
         downloadCount,
         reminderCount,
         todayCount,
+        viewCount,
+        lessonPlansCount,
+        bestPracticesCount,
       },
     });
   } catch (error) {

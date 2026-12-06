@@ -28,6 +28,7 @@ import {
   CheckSquare,
 } from "lucide-react";
 import { THEME_CONFIG, FILTER_OPTIONS } from "./bestPracticesData";
+import { recordClientAudit, recordFileDownloadAudit } from "../../Utils/auditLogger";
 
 // Step labels for teaching-learning process
 const STEP_LABELS = [
@@ -131,8 +132,14 @@ export default function BestPracticeDetail({
   }, [practice]);
 
   const handlePrint = useCallback(() => {
+    recordClientAudit({
+      action: "EXPORT",
+      module: "Best Practices",
+      targetId: String(practice?.id || practice?._id || ""),
+      details: `Printed / exported best practice "${practice?.title || "Best Practice"}"`,
+    });
     window.print();
-  }, []);
+  }, [practice]);
 
   const handleDownloadDocx = useCallback(() => {
     const a = document.createElement("a");
@@ -141,7 +148,13 @@ export default function BestPracticeDetail({
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-  }, []);
+    recordFileDownloadAudit({
+      fileName: "DLF_Best_Practice_Template.docx",
+      fileType: "Word (.docx)",
+      module: "Best Practices",
+      extraDetails: practice?.title ? `Downloaded from "${practice.title}"` : "Best Practice Template",
+    });
+  }, [practice]);
 
   if (!practice) return null;
 

@@ -63,6 +63,12 @@ jest.mock("../../context/PermissionsContext", () => ({
 
 const MOCK_CLASSES = [
   {
+    _id: "cls-1",
+    className: "Class I",
+    sections: [{ name: "A" }],
+    subjects: [{ name: "Art" }],
+  },
+  {
     _id: "cls-7",
     className: "Class VII",
     sections: [{ name: "Lily" }, { name: "Rose" }],
@@ -144,7 +150,7 @@ describe("LessonPlansPage (Dynamic DB Matrix, Previews, and Permissions)", () =>
     global.URL.revokeObjectURL = jest.fn();
   });
 
-  test("renders dynamic classes/sections/subjects and splits Class VII into sections when plans differ", async () => {
+  test("renders dynamic classes/sections/subjects divided section-wise", async () => {
     getUserId.mockReturnValue({ id: "teacher-1", name: "Pooja Verma", access: "Teacher" });
     usePermissions.mockReturnValue({
       canPerform: (_doc, action) => action !== "canDelete",
@@ -155,9 +161,31 @@ describe("LessonPlansPage (Dynamic DB Matrix, Previews, and Permissions)", () =>
     await waitFor(() => {
       expect(screen.getByText("Class VII - Lily")).toBeInTheDocument();
       expect(screen.getByText("Class VII - Rose")).toBeInTheDocument();
+      expect(screen.getByText("Class I")).toBeInTheDocument();
+      expect(screen.getByText("Class I - A")).toBeInTheDocument();
+      expect(screen.getByText("Art")).toBeInTheDocument();
       expect(screen.getByText("Light, shadows and reflections")).toBeInTheDocument();
-      expect(screen.getByText("Linear Equations")).toBeInTheDocument();
+      expect(screen.getAllByText("Linear Equations").length).toBe(2);
     });
+    expect(screen.queryByText(/Not in class curriculum/i)).not.toBeInTheDocument();
+  });
+
+  test("always divides multi-section classes section-wise even when all sections share identical plans", async () => {
+    fetchLessonPlansApi.mockResolvedValue([MOCK_PLANS[1]]);
+    getUserId.mockReturnValue({ id: "teacher-2", name: "Rahul Bansal", access: "Teacher" });
+    usePermissions.mockReturnValue({
+      canPerform: () => true,
+    });
+
+    renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByText("Class VII - Lily")).toBeInTheDocument();
+      expect(screen.getByText("Class VII - Rose")).toBeInTheDocument();
+      expect(screen.getByText("Class I - A")).toBeInTheDocument();
+      expect(screen.getAllByText("Linear Equations")).toHaveLength(2);
+    });
+    expect(screen.queryByText(/All sections/i)).not.toBeInTheDocument();
   });
 
   test("owner Teacher can edit own plan but NOT delete, and cannot edit another teacher's plan", async () => {
@@ -184,7 +212,7 @@ describe("LessonPlansPage (Dynamic DB Matrix, Previews, and Permissions)", () =>
     fireEvent.click(screen.getByRole("button", { name: /Close preview/i }));
 
     // Open another teacher's plan -> neither Edit nor Delete is shown
-    fireEvent.click(screen.getByText("Linear Equations"));
+    fireEvent.click(screen.getAllByText("Linear Equations")[0]);
     await waitFor(() => {
       expect(screen.getByRole("button", { name: /Download/i })).toBeInTheDocument();
     });
@@ -201,10 +229,10 @@ describe("LessonPlansPage (Dynamic DB Matrix, Previews, and Permissions)", () =>
     renderPage();
 
     await waitFor(() => {
-      expect(screen.getByText("Linear Equations")).toBeInTheDocument();
+      expect(screen.getAllByText("Linear Equations").length).toBeGreaterThan(0);
     });
 
-    fireEvent.click(screen.getByText("Linear Equations"));
+    fireEvent.click(screen.getAllByText("Linear Equations")[0]);
     await waitFor(() => {
       expect(screen.getByRole("button", { name: /Edit/i })).toBeInTheDocument();
       expect(screen.getByRole("button", { name: /Delete/i })).toBeInTheDocument();

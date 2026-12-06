@@ -41,6 +41,7 @@ import {
   createBestPracticeApi,
   createBestPracticesBulkApi,
 } from "../../redux/bestPracticesApi";
+import { recordFileDownloadAudit, recordViewAudit } from "../../Utils/auditLogger";
 import { message } from "../../Components/UI";
 import AddBestPracticeModal from "./AddBestPracticeModal";
 import BestPracticeDetail from "./BestPracticeDetail";
@@ -287,6 +288,12 @@ export default function BestPractices() {
         localStorage.setItem("dlf_teacher_bp_explored", JSON.stringify(next));
       } catch {}
       return next;
+    });
+
+    recordViewAudit({
+      module: "Best Practices",
+      targetId: String(practice.id || practice._id || ""),
+      details: `Viewed best practice "${practice.title}" (by ${practice.teacher || "Teacher"})`,
     });
 
     if (navigate) {
@@ -571,6 +578,12 @@ export default function BestPractices() {
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
+        recordFileDownloadAudit({
+          fileName: "DLF_Best_Practice_Template.docx",
+          fileType: "Word (.docx)",
+          module: "Best Practices",
+          extraDetails: "Best Practice Documentation Template",
+        });
       } else {
         const [ReactPDFModule, { default: TemplateDoc }] = await Promise.all([
           import("@react-pdf/renderer"),
@@ -586,6 +599,12 @@ export default function BestPractices() {
         a.click();
         document.body.removeChild(a);
         URL.revokeObjectURL(url);
+        recordFileDownloadAudit({
+          fileName: "DLF-Best-Practice-Documentation-Template.pdf",
+          fileType: "PDF (.pdf)",
+          module: "Best Practices",
+          extraDetails: "Best Practice Printable PDF Template",
+        });
       }
     } catch (err) {
       console.error("Failed to download template:", err);

@@ -293,129 +293,94 @@ function LessonPlansPage() {
     return isSuperadmin || isOwner;
   };
 
-  // Build matrix grid placements dynamically from ClassDetails + plans
-  const matrixRows = useMemo(() => {
-    const items = [];
-    let currentRow = 2;
+  // Build Per-Class Subject Cards view model dynamically from ClassDetails + plans
+  // Every class renders ONLY its own configured subjects (zero "Not in class curriculum" cards).
+  const normalizedQuery = searchQuery.trim().toLowerCase();
 
-    visibleClasses.forEach((cls, clsIdx) => {
-      if (clsIdx > 0) {
-        items.push({ type: "separator", row: currentRow, key: `sep-${cls._id}` });
-        currentRow += 1;
-      }
+  const classBands = useMemo(() => {
+    const bands = [];
 
+    visibleClasses.forEach((cls) => {
       const rawSections = (cls.sections || [])
         .map((s) => s?.name?.trim())
         .filter(Boolean);
       const classSections = rawSections.length > 0 ? rawSections : ["Default"];
-      const classSubjectSet = new Set(
-        (cls.subjects || []).map((s) => s?.name?.trim().toLowerCase()).filter(Boolean)
+
+      const rawSubjects = (cls.subjects || [])
+        .map((s) => s?.name?.trim())
+        .filter(Boolean);
+
+      const classSubjects = filterSubject
+        ? rawSubjects.filter(
+            (sub) => sub.toLowerCase() === filterSubject.toLowerCase()
+          )
+        : rawSubjects;
+
+      if (classSubjects.length === 0) return;
+
+      const rawRows = classSections.map((sec) => {
+        const cards = classSubjects.map((sub) => ({
+          key: `${cls._id}-${sec}-${sub}`,
+          subject: sub,
+          plan: findPlanForCell(plans, cls._id, sec, sub),
+        }));
+        return {
+          key: `band-row-${cls._id}-${sec}`,
+          section: sec,
+          title: `${cls.className} - ${sec}`,
+          subtitle: `Section ${sec}`,
+          sectionsCovered: [sec],
+          totalCount: cards.length,
+          uploadedCount: cards.filter((c) => Boolean(c.plan)).length,
+          cards,
+        };
+      });
+
+      const totalSlotsInBand = rawRows.reduce((acc, r) => acc + r.cards.length, 0);
+      const uploadedSlotsInBand = rawRows.reduce(
+        (acc, r) => acc + r.cards.filter((c) => Boolean(c.plan)).length,
+        0
       );
 
-      // Determine whether any subject in this class has different plans across its sections
-      const needsSplit =
-        classSections.length > 1 &&
-        visibleSubjects.some((sub) => {
-          if (classSubjectSet.size > 0 && !classSubjectSet.has(sub.toLowerCase())) {
+      const filteredRows = rawRows
+        .map((row) => ({
+          ...row,
+          cards: row.cards.filter(({ subject, plan }) => {
+            const st = plan ? "Uploaded" : "Missing";
+            if (filterStatus && filterStatus !== st) return false;
+            if (!normalizedQuery) return true;
+            if ((subject || "").toLowerCase().includes(normalizedQuery)) return true;
+            if ((cls.className || "").toLowerCase().includes(normalizedQuery)) return true;
+            if ((row.section || "").toLowerCase().includes(normalizedQuery)) return true;
+            if (plan) {
+              return (
+                (plan.createdBy?.name || "").toLowerCase().includes(normalizedQuery) ||
+                (plan.topic || "").toLowerCase().includes(normalizedQuery)
+              );
+            }
             return false;
-          }
-          const planIdsForSections = new Set(
-            classSections.map((sec) => {
-              const p = findPlanForCell(plans, cls._id, sec, sub);
-              return p ? String(p._id) : "MISSING";
-            })
-          );
-          return planIdsForSections.size > 1;
-        });
+          }),
+        }))
+        .filter((row) => row.cards.length > 0);
 
-      if (!needsSplit) {
-        items.push({
-          type: "rowLabel",
-          row: currentRow,
-          key: `rl-${cls._id}`,
-          title: cls.className,
-          subtitle: rawSections.length > 0 ? `All sections (${rawSections.join(", ")})` : "All sections",
-        });
+      if (filteredRows.length === 0) return;
 
-        visibleSubjects.forEach((sub, subIdx) => {
-          const isSubjectMapped =
-            classSubjectSet.size === 0 || classSubjectSet.has(sub.toLowerCase());
-          const plan = isSubjectMapped
-            ? findPlanForCell(plans, cls._id, classSections[0], sub)
-            : null;
-          items.push({
-            type: "cell",
-            key: `cell-${cls._id}-${sub}`,
-            rowStart: currentRow,
-            rowSpan: 1,
-            col: subIdx + 2,
-            cls,
-            sectionsCovered: classSections,
-            subject: sub,
-            isSubjectMapped,
-            plan,
-          });
-        });
+      const sectionSummary =
+        rawSections.length > 0
+          ? `${rawSections.length} ${rawSections.length === 1 ? "section" : "sections"} (${rawSections.join(", ")})`
+          : "Default section";
 
-        currentRow += 1;
-      } else {
-        classSections.forEach((sec, secIdx) => {
-          items.push({
-            type: "rowLabel",
-            row: currentRow + secIdx,
-            key: `rl-${cls._id}-${sec}`,
-            title: `${cls.className} - ${sec}`,
-            subtitle: cls.className,
-          });
-        });
-
-        visibleSubjects.forEach((sub, subIdx) => {
-          const isSubjectMapped =
-            classSubjectSet.size === 0 || classSubjectSet.has(sub.toLowerCase());
-          const sectionPlans = classSections.map((sec) =>
-            isSubjectMapped ? findPlanForCell(plans, cls._id, sec, sub) : null
-          );
-          const uniqueKeys = new Set(
-            sectionPlans.map((p) => (p ? String(p._id) : isSubjectMapped ? "MISSING" : "NA"))
-          );
-
-          if (uniqueKeys.size === 1) {
-            items.push({
-              type: "cell",
-              key: `cell-${cls._id}-all-${sub}`,
-              rowStart: currentRow,
-              rowSpan: classSections.length,
-              col: subIdx + 2,
-              cls,
-              sectionsCovered: classSections,
-              subject: sub,
-              isSubjectMapped,
-              plan: sectionPlans[0],
-            });
-          } else {
-            sectionPlans.forEach((plan, secIdx) => {
-              items.push({
-                type: "cell",
-                key: `cell-${cls._id}-${classSections[secIdx]}-${sub}`,
-                rowStart: currentRow + secIdx,
-                rowSpan: 1,
-                col: subIdx + 2,
-                cls,
-                sectionsCovered: [classSections[secIdx]],
-                subject: sub,
-                isSubjectMapped,
-                plan,
-              });
-            });
-          }
-        });
-
-        currentRow += classSections.length;
-      }
+      bands.push({
+        cls,
+        sectionSummary,
+        totalSlotsInBand,
+        uploadedSlotsInBand,
+        rows: filteredRows,
+      });
     });
 
-    return items;
-  }, [visibleClasses, visibleSubjects, plans]);
+    return bands;
+  }, [visibleClasses, filterSubject, filterStatus, normalizedQuery, plans]);
 
   if (!canViewPlans) {
     return (
@@ -432,8 +397,6 @@ function LessonPlansPage() {
       </div>
     );
   }
-
-  const normalizedQuery = searchQuery.trim().toLowerCase();
 
   return (
     <div className="min-h-screen bg-[#FAFBF9] p-4 sm:p-6 lg:p-8">
@@ -688,185 +651,149 @@ function LessonPlansPage() {
               </div>
             </div>
 
-            {/* Weekly Matrix Grid */}
-            <div className="bg-white rounded-2xl border border-stone-200 p-4 md:p-5 shadow-xs">
-              {visibleSubjects.length === 0 ? (
-                <div className="py-10 text-center text-sm text-[#5C5852]">
-                  No subjects match your selected class/filter.
-                </div>
-              ) : (
-                <div className="overflow-x-auto pb-2">
+            {/* Per-Class Subject Cards Grid */}
+            {classBands.length === 0 ? (
+              <div className="bg-white rounded-2xl border border-stone-200 p-10 text-center shadow-xs">
+                <BookOpen className="w-8 h-8 text-stone-400 mx-auto mb-2" />
+                <p className="text-sm font-semibold text-[#2D2A26]">
+                  No lesson plan cards match your selected filters
+                </p>
+                <p className="text-xs text-[#5C5852] mt-1">
+                  Try clearing your class, subject, status, or search filter.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {classBands.map(({ cls, sectionSummary, totalSlotsInBand, uploadedSlotsInBand, rows }) => (
                   <div
-                    className="grid gap-2.5 min-w-[760px]"
-                    style={{
-                      gridTemplateColumns: `132px repeat(${visibleSubjects.length}, minmax(165px, 1fr))`,
-                    }}
+                    key={cls._id}
+                    className="bg-white rounded-2xl border border-stone-200 p-4 md:p-5 shadow-xs space-y-4"
                   >
-                    {/* Header Row */}
-                    <div
-                      style={{ gridRow: 1, gridColumn: 1 }}
-                      className="sticky left-0 z-10 bg-white pr-2 pb-1 flex items-end text-xs font-bold uppercase tracking-wider text-[#5C5852]"
-                    >
-                      Class
-                    </div>
-                    {visibleSubjects.map((sub, sIdx) => (
-                      <div
-                        key={`hdr-${sub}`}
-                        style={{ gridRow: 1, gridColumn: sIdx + 2 }}
-                        className="px-1.5 pb-1 flex items-end text-xs font-bold uppercase tracking-wider text-[#5C5852]"
-                      >
-                        {sub}
+                    {/* Class Header Bar */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone-100">
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <h2 className="text-base font-bold text-[#2D2A26]">
+                          {cls.className}
+                        </h2>
+                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#FAFBF9] text-[#5C5852] border border-stone-200">
+                          {sectionSummary}
+                        </span>
                       </div>
-                    ))}
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border tabular-nums ${
+                          uploadedSlotsInBand === totalSlotsInBand && totalSlotsInBand > 0
+                            ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                            : "bg-[#4A6741]/10 text-[#1a4d2e] border-[#4A6741]/25"
+                        }`}
+                      >
+                        {uploadedSlotsInBand} / {totalSlotsInBand} uploaded
+                      </span>
+                    </div>
 
-                    {/* Matrix Body */}
-                    {matrixRows.map((entry) => {
-                      if (entry.type === "separator") {
-                        return (
-                          <div
-                            key={entry.key}
-                            style={{ gridRow: entry.row, gridColumn: "1 / -1" }}
-                            className="border-t border-stone-200 my-1"
-                          />
-                        );
-                      }
-
-                      if (entry.type === "rowLabel") {
-                        return (
-                          <div
-                            key={entry.key}
-                            style={{ gridRow: entry.row, gridColumn: 1 }}
-                            className="sticky left-0 z-10 bg-white pr-3 flex flex-col justify-center"
-                          >
-                            <span className="text-sm font-bold text-[#2D2A26] leading-tight">
-                              {entry.title}
+                    {/* Section-wise Rows */}
+                    <div className="divide-y divide-stone-100 space-y-4">
+                      {rows.map((row) => (
+                        <div key={row.key} className="space-y-2.5 pt-4 first:pt-0">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-[#2D2A26] bg-[#F5F0E8] border border-stone-200 px-2.5 py-1 rounded-lg">
+                              {row.title}
                             </span>
-                            <span className="text-[11px] text-[#5C5852] mt-0.5 truncate">
-                              {entry.subtitle}
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border tabular-nums ${
+                                row.uploadedCount === row.totalCount && row.totalCount > 0
+                                  ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                                  : "bg-[#FAFBF9] text-[#5C5852] border-stone-200"
+                              }`}
+                            >
+                              {row.uploadedCount} / {row.totalCount} uploaded
                             </span>
                           </div>
-                        );
-                      }
 
-                      const {
-                        rowStart,
-                        rowSpan,
-                        col,
-                        cls,
-                        sectionsCovered,
-                        subject,
-                        isSubjectMapped,
-                        plan,
-                      } = entry;
+                          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
+                            {row.cards.map(({ key, subject, plan }) => {
+                              if (plan) {
+                                const fileMeta = getFileBadgeMeta(plan.file);
+                                return (
+                                  <button
+                                    key={key}
+                                    type="button"
+                                    onClick={() => setPreviewPlan(plan)}
+                                    className="text-left rounded-xl border border-emerald-200 bg-emerald-50/55 hover:bg-emerald-50 hover:border-[#1a4d2e] hover:shadow-sm p-3.5 min-h-[112px] flex flex-col gap-1.5 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1a4d2e]/30"
+                                  >
+                                    <div className="flex items-start justify-between gap-2">
+                                      <span className="text-sm font-bold text-[#2D2A26] leading-snug line-clamp-1">
+                                        {subject}
+                                      </span>
+                                      <span
+                                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${fileMeta.className}`}
+                                      >
+                                        {fileMeta.label}
+                                      </span>
+                                    </div>
 
-                      if (!isSubjectMapped) {
-                        return (
-                          <div
-                            key={entry.key}
-                            style={{
-                              gridRow: `${rowStart} / span ${rowSpan}`,
-                              gridColumn: col,
-                            }}
-                            className="rounded-xl border border-stone-200/70 bg-stone-50/70 p-3 min-h-[96px] flex items-center justify-center text-[11px] font-medium text-stone-400"
-                          >
-                            Not in class curriculum
+                                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-800">
+                                      <span className="w-3.5 h-3.5 rounded-full bg-emerald-700 text-white inline-flex items-center justify-center shrink-0">
+                                        <Check className="w-2.5 h-2.5 stroke-[3]" />
+                                      </span>
+                                      Uploaded · {plan.createdBy?.name || "Unknown"}
+                                    </span>
+
+                                    <span className="text-xs text-[#5C5852] line-clamp-1">
+                                      {plan.topic}
+                                    </span>
+
+                                    <span className="text-[11px] text-[#5C5852] mt-auto pt-1 tabular-nums">
+                                      {formatTimestampShort(plan.updatedAt || plan.createdAt)}
+                                    </span>
+                                  </button>
+                                );
+                              }
+
+                              return (
+                                <button
+                                  key={key}
+                                  type="button"
+                                  disabled={!canCreatePlan}
+                                  onClick={() =>
+                                    handleEmptyCellClick(cls, row.sectionsCovered, subject)
+                                  }
+                                  className={`text-left rounded-xl border border-rose-200/80 bg-rose-50/35 p-3.5 min-h-[112px] flex flex-col justify-between transition-all ${
+                                    canCreatePlan
+                                      ? "cursor-pointer hover:bg-rose-50/75 hover:border-rose-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1a4d2e]/30"
+                                      : "cursor-default"
+                                  }`}
+                                >
+                                  <div className="space-y-1.5">
+                                    <span className="block text-sm font-bold text-[#2D2A26] leading-snug line-clamp-1">
+                                      {subject}
+                                    </span>
+                                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-rose-700">
+                                      <span className="w-3.5 h-3.5 rounded-full bg-rose-600 text-white inline-flex items-center justify-center shrink-0">
+                                        <X className="w-2.5 h-2.5 stroke-[3]" />
+                                      </span>
+                                      Not uploaded
+                                    </span>
+                                  </div>
+                                  {canCreatePlan && (
+                                    <span className="text-[11px] font-medium text-[#5C5852]">
+                                      Click to upload
+                                    </span>
+                                  )}
+                                </button>
+                              );
+                            })}
                           </div>
-                        );
-                      }
-
-                      const st = plan ? "Uploaded" : "Missing";
-                      const matchesStatus = !filterStatus || filterStatus === st;
-                      const matchesQuery =
-                        !normalizedQuery ||
-                        (plan &&
-                          ((plan.createdBy?.name || "")
-                            .toLowerCase()
-                            .includes(normalizedQuery) ||
-                            (plan.topic || "").toLowerCase().includes(normalizedQuery) ||
-                            (plan.subject || "").toLowerCase().includes(normalizedQuery)));
-                      const isDimmed = !(matchesStatus && matchesQuery);
-
-                      if (plan) {
-                        const fileMeta = getFileBadgeMeta(plan.file);
-                        return (
-                          <button
-                            key={entry.key}
-                            type="button"
-                            onClick={() => setPreviewPlan(plan)}
-                            style={{
-                              gridRow: `${rowStart} / span ${rowSpan}`,
-                              gridColumn: col,
-                            }}
-                            className={`text-left rounded-xl border border-emerald-200 bg-emerald-50/60 hover:bg-emerald-50 hover:border-[#1a4d2e] hover:shadow-sm p-3 min-h-[96px] flex flex-col gap-1 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1a4d2e]/30 ${
-                              isDimmed ? "opacity-25" : ""
-                            }`}
-                          >
-                            <div className="flex items-center justify-between gap-1.5">
-                              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-800">
-                                <span className="w-4 h-4 rounded-full bg-emerald-700 text-white inline-flex items-center justify-center">
-                                  <Check className="w-2.5 h-2.5 stroke-[3]" />
-                                </span>
-                                Uploaded
-                              </span>
-                              <span
-                                className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${fileMeta.className}`}
-                              >
-                                {fileMeta.label}
-                              </span>
-                            </div>
-                            <span className="text-xs font-semibold text-[#2D2A26] truncate mt-0.5">
-                              {plan.createdBy?.name || "Unknown"}
-                            </span>
-                            <span className="text-[11px] text-[#5C5852] truncate">
-                              {plan.topic}
-                            </span>
-                            <span className="text-[11px] text-[#5C5852] mt-auto pt-1 tabular-nums">
-                              {formatTimestampShort(plan.updatedAt || plan.createdAt)}
-                            </span>
-                          </button>
-                        );
-                      }
-
-                      return (
-                        <button
-                          key={entry.key}
-                          type="button"
-                          disabled={!canCreatePlan}
-                          onClick={() =>
-                            handleEmptyCellClick(cls, sectionsCovered, subject)
-                          }
-                          style={{
-                            gridRow: `${rowStart} / span ${rowSpan}`,
-                            gridColumn: col,
-                          }}
-                          className={`text-left rounded-xl border border-rose-200/80 bg-rose-50/40 p-3 min-h-[96px] flex flex-col justify-between transition-all ${
-                            canCreatePlan
-                              ? "cursor-pointer hover:bg-rose-50/80 hover:border-rose-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1a4d2e]/30"
-                              : "cursor-default"
-                          } ${isDimmed ? "opacity-25" : ""}`}
-                        >
-                          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-rose-700">
-                            <span className="w-4 h-4 rounded-full bg-rose-600 text-white inline-flex items-center justify-center">
-                              <X className="w-2.5 h-2.5 stroke-[3]" />
-                            </span>
-                            Not uploaded
-                          </span>
-                          {canCreatePlan && (
-                            <span className="text-[11px] font-medium text-[#5C5852]">
-                              Click to upload
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
+                        </div>
+                      ))}
+                    </div>
                   </div>
-                </div>
-              )}
+                ))}
+              </div>
+            )}
 
-              <p className="text-xs text-[#5C5852] mt-3 pt-2.5 border-t border-stone-100">
-                One row per class by default; splits into section rows automatically when sections have different lesson plans. Click any uploaded cell to view or download the file.
-              </p>
-            </div>
+            <p className="text-xs text-[#5C5852] px-1">
+              Each class is divided section-wise and displays only its configured subjects. Click any uploaded card to view or download the file.
+            </p>
           </div>
         )}
       </div>

@@ -9,9 +9,16 @@ import {
   Progress,
   Divider,
   Tag,
-  Select,
   HStack,
 } from "@chakra-ui/react";
+import {
+  LayoutDashboard,
+  ClipboardCheck,
+  BookOpen,
+  Award,
+  ShieldCheck,
+  Upload,
+} from "lucide-react";
 import {
   CheckCircleOutlined,
   FileDoneOutlined,
@@ -21,7 +28,10 @@ import {
   CalendarOutlined,
   FilterOutlined,
 } from "../../Components/UI/Icons";
-import { Button, Spin, Table, message } from "../../Components/UI";
+import { Button, Select, Spin, Table, message } from "../../Components/UI";
+import LessonPlanAnalyticsPanel from "./LessonPlanAnalyticsPanel";
+import BestPracticeAnalyticsPanel from "./BestPracticeAnalyticsPanel";
+import AuditMonitorPanel from "./AuditMonitorPanel";
 import { axiosInstanceToken } from "../../redux/instence";
 import { getAllTimes } from "../../Utils/auth";
 import {
@@ -44,6 +54,7 @@ export default function ExecutiveAnalytics() {
   const [pinInput, setPinInput] = useState("");
   const [loading, setLoading] = useState(true);
   const [timeframe, setTimeframe] = useState("session");
+  const [activeSection, setActiveSection] = useState("overview");
   const [data, setData] = useState(null);
 
   // Sync unlock state across tabs & components
@@ -335,26 +346,63 @@ export default function ExecutiveAnalytics() {
             })}
           </HStack>
 
-          {/* Mobile/Tablet Dropdown Select */}
+          {/* Mobile/Tablet Custom Select */}
           <Box display={{ base: "block", lg: "none" }} w={{ base: "full", md: "240px" }}>
             <Select
-              size="sm"
-              borderRadius="xl"
               value={timeframe}
-              onChange={(e) => handleTimeframeChange(e.target.value)}
-              fontWeight="medium"
-              borderColor="gray.300"
+              onChange={(val) => handleTimeframeChange(val)}
               disabled={loading}
-            >
-              {TIMEFRAME_OPTIONS.map((opt) => (
-                <option key={opt.key} value={opt.key}>
-                  {opt.label}
-                </option>
-              ))}
-            </Select>
+              options={TIMEFRAME_OPTIONS.map((opt) => ({
+                value: opt.key,
+                label: opt.label,
+              }))}
+            />
           </Box>
         </Flex>
       </Box>
+
+      {/* Section View Switcher */}
+      <div
+        role="tablist"
+        aria-label="Analytics Streams"
+        className="flex flex-wrap items-center gap-1.5 bg-[#F5F0E8] p-1.5 rounded-2xl border border-stone-200 mb-6"
+      >
+        {[
+          { key: "overview", label: "All Overview", Icon: LayoutDashboard },
+          {
+            key: "evaluations",
+            label: `Evaluations (${data?.totalEvaluations || 0})`,
+            Icon: ClipboardCheck,
+          },
+          {
+            key: "lessonPlans",
+            label: `Lesson Plans (${data?.lessonPlanAnalytics?.totalUploads || 0})`,
+            Icon: BookOpen,
+          },
+          {
+            key: "bestPractices",
+            label: `Best Practices (${data?.bestPracticesAnalytics?.repositoryTotal || 0})`,
+            Icon: Award,
+          },
+        ].map(({ key, label, Icon }) => {
+          const isActive = activeSection === key;
+          return (
+            <Button
+              key={key}
+              type={isActive ? "primary" : "text"}
+              role="tab"
+              aria-selected={isActive}
+              onClick={() => setActiveSection(key)}
+              icon={<Icon className="w-4 h-4" />}
+              className={`!rounded-xl !px-4 !py-2 !text-xs !font-semibold ${
+                isActive ? "!shadow-xs" : "!text-[#5C5852] hover:!text-[#2D2A26]"
+              }`}
+            >
+              {label}
+            </Button>
+          );
+        })}
+      </div>
 
       {loading ? (
         <Flex justify="center" align="center" h="300px">
@@ -362,6 +410,199 @@ export default function ExecutiveAnalytics() {
         </Flex>
       ) : (
         <>
+          {activeSection === "overview" && (
+            <div className="space-y-6">
+              {/* Ecosystem-wide Executive KPI Strip */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <button
+                  type="button"
+                  onClick={() => setActiveSection("evaluations")}
+                  className="text-left bg-white rounded-2xl border border-stone-200 p-5 shadow-xs hover:border-[#4A6741]/60 transition-all"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-[#5C5852]">Evaluations Completed</span>
+                    <span className="p-2 rounded-xl bg-[#4A6741]/10 text-[#1a4d2e]">
+                      <ClipboardCheck className="w-4 h-4" />
+                    </span>
+                  </div>
+                  <p className="text-3xl font-bold text-[#2D2A26] mt-2 tabular-nums">
+                    {data?.totalEvaluations || 0}
+                  </p>
+                  <p className="text-xs text-[#5C5852] mt-1">
+                    Avg Score: {data?.totalEvaluations > 0 ? `${data?.overallAverageScore || 0}%` : "—"} · {data?.totalTeachers || 0} teachers
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveSection("lessonPlans")}
+                  className="text-left bg-white rounded-2xl border border-stone-200 p-5 shadow-xs hover:border-[#4A6741]/60 transition-all"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-[#5C5852]">Lesson Plan Uploads</span>
+                    <span className="p-2 rounded-xl bg-emerald-50 text-emerald-700">
+                      <Upload className="w-4 h-4" />
+                    </span>
+                  </div>
+                  <p className="text-3xl font-bold text-[#1a4d2e] mt-2 tabular-nums">
+                    {data?.lessonPlanAnalytics?.totalUploads || 0}
+                  </p>
+                  <p className="text-xs text-[#5C5852] mt-1 tabular-nums">
+                    {data?.lessonPlanAnalytics?.curriculumCoverageRate || 0}% curriculum coverage · {data?.lessonPlanAnalytics?.uniqueUploaders || 0} uploaders
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveSection("bestPractices")}
+                  className="text-left bg-white rounded-2xl border border-stone-200 p-5 shadow-xs hover:border-[#4A6741]/60 transition-all"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-[#5C5852]">Best Practices Bank</span>
+                    <span className="p-2 rounded-xl bg-amber-50 text-amber-700">
+                      <Award className="w-4 h-4" />
+                    </span>
+                  </div>
+                  <p className="text-3xl font-bold text-[#2D2A26] mt-2 tabular-nums">
+                    {data?.bestPracticesAnalytics?.repositoryTotal || 0}
+                  </p>
+                  <p className="text-xs text-[#5C5852] mt-1 tabular-nums">
+                    {data?.bestPracticesAnalytics?.inTimeframeCount || 0} added in window · {data?.bestPracticesAnalytics?.repositoryStats?.uniqueContributors || 0} educators
+                  </p>
+                </button>
+
+                <div className="bg-white rounded-2xl border border-stone-200 p-5 shadow-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-[#5C5852]">Monitored Audit Events</span>
+                    <span className="p-2 rounded-xl bg-purple-50 text-purple-700">
+                      <ShieldCheck className="w-4 h-4" />
+                    </span>
+                  </div>
+                  <p className="text-3xl font-bold text-[#2D2A26] mt-2 tabular-nums">
+                    {data?.monitoringSummary?.totalMonitoredEvents || 0}
+                  </p>
+                  <p className="text-xs text-[#5C5852] mt-1 tabular-nums">
+                    {data?.monitoringSummary?.lessonPlansEvents || 0} Lesson Plans · {data?.monitoringSummary?.bestPracticesEvents || 0} Best Practices
+                  </p>
+                </div>
+              </div>
+
+              {/* Dual Velocity: Evaluations vs Lesson Plan Uploads */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <div className="lg:col-span-7 bg-white rounded-2xl border border-stone-200 p-5 md:p-6 shadow-xs space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-base font-bold text-[#2D2A26]">
+                        Evaluations vs Lesson Plan Upload Velocity
+                      </h3>
+                      <p className="text-xs text-[#5C5852]">
+                        Comparative institutional activity across {data?.timeframeLabel}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-3 text-[11px] font-semibold">
+                      <span className="inline-flex items-center gap-1.5 text-[#1a4d2e]">
+                        <span className="w-2.5 h-2.5 rounded-xs bg-[#1a4d2e]" /> Evaluations
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 text-amber-700">
+                        <span className="w-2.5 h-2.5 rounded-xs bg-amber-500" /> Lesson Plans
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-end justify-between h-36 pt-4 px-2 gap-2 overflow-x-auto">
+                    {(data?.monthlyTrends || []).map((item, idx) => {
+                      const maxVal = Math.max(
+                        ...(data?.monthlyTrends || []).flatMap((t) => [t.evaluations || 0, t.lessonPlans || 0]),
+                        4
+                      );
+                      const evH = Math.max(6, Math.round(((item.evaluations || 0) / maxVal) * 90));
+                      const lpH = Math.max(6, Math.round(((item.lessonPlans || 0) / maxVal) * 90));
+                      return (
+                        <div key={idx} className="flex flex-col items-center gap-1.5 min-w-[44px]">
+                          <div className="flex items-end gap-1 h-24">
+                            <div className="flex flex-col items-center gap-0.5">
+                              <span className="text-[10px] font-bold text-[#1a4d2e] tabular-nums">
+                                {item.evaluations || 0}
+                              </span>
+                              <div
+                                className="w-3.5 rounded-t-md bg-[#1a4d2e] transition-all"
+                                style={{ height: `${evH}px` }}
+                              />
+                            </div>
+                            <div className="flex flex-col items-center gap-0.5">
+                              <span className="text-[10px] font-bold text-amber-700 tabular-nums">
+                                {item.lessonPlans || 0}
+                              </span>
+                              <div
+                                className="w-3.5 rounded-t-md bg-amber-500 transition-all"
+                                style={{ height: `${lpH}px` }}
+                              />
+                            </div>
+                          </div>
+                          <span className="text-[10px] font-medium text-[#5C5852] whitespace-nowrap">
+                            {item.month}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Quick Coverage & Top Stimuli Snapshot */}
+                <div className="lg:col-span-5 bg-white rounded-2xl border border-stone-200 p-5 md:p-6 shadow-xs space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-base font-bold text-[#2D2A26]">
+                        Lesson Plan Class Coverage Pulse
+                      </h3>
+                      <p className="text-xs text-[#5C5852]">Top configured classes by completion rate</p>
+                    </div>
+                    <Button
+                      size="small"
+                      onClick={() => setActiveSection("lessonPlans")}
+                      className="text-xs"
+                    >
+                      Details
+                    </Button>
+                  </div>
+                  {(data?.lessonPlanAnalytics?.classCoverage || []).length === 0 ? (
+                    <p className="text-xs text-[#5C5852] py-6 text-center">No class coverage data available.</p>
+                  ) : (
+                    <div className="space-y-3">
+                      {(data?.lessonPlanAnalytics?.classCoverage || []).slice(0, 5).map((cls) => (
+                        <div key={cls.classId} className="space-y-1">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="font-semibold text-[#2D2A26]">{cls.className}</span>
+                            <span className="font-bold text-[#1a4d2e] tabular-nums">
+                              {cls.coveredSlots}/{cls.totalSlots} ({cls.coveragePct}%)
+                            </span>
+                          </div>
+                          <div className="w-full h-1.5 rounded-full bg-stone-100 overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-[#4A6741]"
+                              style={{ width: `${Math.min(100, cls.coveragePct)}%` }}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Unified Monitored Stream Feed (Lesson Plans + Best Practices) */}
+              <AuditMonitorPanel
+                title="Live Monitoring: Lesson Plans & Best Practices Audit Stream"
+                subtitle="Consolidated audit trail capturing uploads, edits, views, downloads, prints, and deletions across both modules."
+                events={data?.monitoringSummary?.recentFeed || []}
+                showModuleFilter={true}
+                emptyText="No Lesson Plans or Best Practices audit activity recorded in the selected timeframe."
+              />
+            </div>
+          )}
+
+          {activeSection === "evaluations" && (
+            <>
           {/* Zero evaluations alert if filter yields 0 */}
           {data?.totalEvaluations === 0 && (
             <Box
@@ -648,6 +889,22 @@ export default function ExecutiveAnalytics() {
               ]}
             />
           </Box>
+            </>
+          )}
+
+          {activeSection === "lessonPlans" && (
+            <LessonPlanAnalyticsPanel
+              analytics={data?.lessonPlanAnalytics}
+              timeframeLabel={data?.timeframeLabel}
+            />
+          )}
+
+          {activeSection === "bestPractices" && (
+            <BestPracticeAnalyticsPanel
+              analytics={data?.bestPracticesAnalytics}
+              timeframeLabel={data?.timeframeLabel}
+            />
+          )}
         </>
       )}
     </Box>
