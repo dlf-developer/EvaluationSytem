@@ -9,6 +9,8 @@ import {
 } from "@react-pdf/renderer";
 import { LOGO_BASE64, BANNER_BASE64 } from "../logoAssets";
 import { getAllTimes } from "../../../Utils/auth";
+import { getForm1Score as form1Score } from "../../../Utils/calculateScore";
+import { normalizeFeedbackEntries } from "../../../Utils/feedbackHelpers";
 import { PDF_FONT } from "../pdfFonts"; // registers NotoSansDevanagari (Hindi + Latin)
 
 const C = {
@@ -150,13 +152,6 @@ const s = StyleSheet.create({
 // ── helpers ───────────────────────────────────────────────────────────────────
 const fmt = (d) => getAllTimes(d)?.formattedDate2 ?? "—";
 
-const form1Score = (form) => {
-  if (!form) return { score: 0, total: 0 };
-  const vals = Object.values(form).filter((v) => ["Yes", "No", "Sometimes", "N/A"].includes(v));
-  const score = Object.values(form).reduce((s, v) => s + (v === "Yes" ? 1 : v === "Sometimes" ? 0.5 : 0), 0);
-  return { score, total: vals.length };
-};
-
 const form3Score = (formName) => {
   let score = 0, total = 0;
   ["maintenanceOfNotebooks", "qualityOfOppurtunities", "qualityOfTeacherFeedback", "qualityOfLearner"].forEach((k) => {
@@ -267,6 +262,22 @@ const ScoreRow = ({ boxes }) => (
     ))}
   </View>
 );
+
+const FeedbackBlock = ({ title, feedback }) => {
+  const entries = normalizeFeedbackEntries(feedback);
+  if (entries.length === 0) return null;
+  return (
+    <View>
+      <Text style={s.sectionSubHead}>{title}</Text>
+      {entries.map((f, fi) => (
+        <View key={fi} style={s.qBox}>
+          {f.question ? <Text style={s.qLabel}>{f.question}</Text> : null}
+          <Text style={s.qAnswer}>{f.answer}</Text>
+        </View>
+      ))}
+    </View>
+  );
+};
 
 // ── MAIN DOCUMENT ─────────────────────────────────────────────────────────────
 const WingCoordinatorDoc = ({ data }) => {
@@ -491,28 +502,8 @@ const WingCoordinatorDoc = ({ data }) => {
                   { label: "Observer Score", value: `${item.totalScores} / ${item.scoreOutof}` },
                 ]} />
               </View>
-              {Array.isArray(item.ObserverFeedback) && item.ObserverFeedback.length > 0 && (
-                <View>
-                  <Text style={s.sectionSubHead}>Observer Feedback</Text>
-                  {item.ObserverFeedback.map((f, fi) => (
-                    <View key={fi} style={s.qBox}>
-                      <Text style={s.qLabel}>{f.question}</Text>
-                      <Text style={s.qAnswer}>{f.answer}</Text>
-                    </View>
-                  ))}
-                </View>
-              )}
-              {Array.isArray(item.TeacherFeedback) && item.TeacherFeedback.length > 0 && (
-                <View>
-                  <Text style={s.sectionSubHead}>Teacher Feedback</Text>
-                  {item.TeacherFeedback.map((f, fi) => (
-                    <View key={fi} style={s.qBox}>
-                      <Text style={s.qLabel}>{f.question}</Text>
-                      <Text style={s.qAnswer}>{f.answer}</Text>
-                    </View>
-                  ))}
-                </View>
-              )}
+              <FeedbackBlock title="Observer Feedback" feedback={item.ObserverFeedback} />
+              <FeedbackBlock title="Teacher Feedback" feedback={item.TeacherFeedback} />
             </View>
           ))}
         </Page>
@@ -569,17 +560,21 @@ const WingCoordinatorDoc = ({ data }) => {
           <PageHeader title="Co-Scholastic Classroom Observation" />
           {form5.map((item, idx) => (
             <View key={`f5-${idx}`} style={s.recordBox}>
-              <Text style={s.sectionHead}>Record {idx + 1}</Text>
-              <View style={s.metaGrid}>
-                <MetaRow label="Teacher" value={item.grenralDetails?.NameoftheVisitingTeacher?.name ?? item.createdBy?.name} />
-                <MetaRow label="Observer" value={item.createdBy?.name} />
-                <MetaRow label="Class / Section" value={`${item.grenralDetails?.className} / ${item.grenralDetails?.Section}`} />
-                <MetaRow label="Subject" value={item.grenralDetails?.Subject} />
-                <MetaRow label="Date" value={fmt(item.grenralDetails?.DateOfObservation)} />
+              <View>
+                <Text style={s.sectionHead}>Record {idx + 1}</Text>
+                <View style={s.metaGrid}>
+                  <MetaRow label="Teacher" value={item.grenralDetails?.NameoftheVisitingTeacher?.name ?? item.createdBy?.name} />
+                  <MetaRow label="Observer" value={item.createdBy?.name} />
+                  <MetaRow label="Class / Section" value={`${item.grenralDetails?.className} / ${item.grenralDetails?.Section}`} />
+                  <MetaRow label="Subject" value={item.grenralDetails?.Subject} />
+                  <MetaRow label="Date" value={fmt(item.grenralDetails?.DateOfObservation)} />
+                </View>
+                <ScoreRow boxes={[
+                  { label: "Observer Score", value: item.percentageScore ? `${item.percentageScore}%` : "—" },
+                ]} />
               </View>
-              <ScoreRow boxes={[
-                { label: "Observer Score", value: item.percentageScore ? `${item.percentageScore}%` : "—" },
-              ]} />
+              <FeedbackBlock title="Observer Feedback" feedback={item.ObserverFeedback} />
+              <FeedbackBlock title="Teacher Feedback" feedback={item.TeacherFeedback} />
             </View>
           ))}
         </Page>

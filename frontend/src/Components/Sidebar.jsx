@@ -69,6 +69,7 @@ const iconMap = {
   "Growth Portfolio (Dev)": Sparkles,
   "Best Practices": BookOpenCheck,
   "Best Practices for Teachers": BookOpenCheck,
+  "Lesson Plans": FileText,
 };
 
 function Sidebar({ collapsed, onCloseDrawer }) {

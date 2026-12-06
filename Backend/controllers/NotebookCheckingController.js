@@ -727,6 +727,13 @@ exports.updateObserverFields = async (req, res) => {
             return res.status(404).json({ message: "Form not found." });
         }
 
+        if (!existingForm.isTeacherComplete) {
+            return res.status(400).json({
+                success: false,
+                message: "Teacher must complete Step 1 before the Observer can submit Step 2.",
+            });
+        }
+
         // Extract observer details
         const teacher = existingForm?.teacherID || existingForm?.createdBy; 
 
@@ -948,6 +955,15 @@ exports.EditUpdateNotebook = async (req, res) => {
 
         if (!existingForm) {
             return res.status(404).json({ message: "Form not found", success: false });
+        }
+
+        const isSubmittingObserverPart =
+            userRole === "Observer" || req.body?.isObserverComplete === true;
+        if (isSubmittingObserverPart && !existingForm.isTeacherComplete) {
+            return res.status(400).json({
+                success: false,
+                message: "Teacher must complete Step 1 before the Observer can submit Step 2.",
+            });
         }
 
         const payload = updatePayload(existingForm, userRole, changes);

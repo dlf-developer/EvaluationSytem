@@ -58,13 +58,67 @@ const getBackendSchoolPortal = () => {
     return 'DLPS';
 };
 
+// Refresh stored form1-form5 arrays against live source collections while keeping deleted snapshots
+const refreshWingFormsFromSources = async (wing) => {
+    const refresh = async (items, Model, populate) => {
+        if (!Array.isArray(items) || items.length === 0) return [];
+        const mongoIds = items.map(item => item?._id || item).filter(Boolean);
+        if (mongoIds.length === 0) return items;
+
+        let query = Model.find({ _id: { $in: mongoIds } });
+        if (populate) populate.forEach(p => { query = query.populate(p); });
+        const freshDocs = await query.lean();
+
+        const freshMap = new Map(freshDocs.map(doc => [String(doc._id), doc]));
+        return items.map(item => {
+            const idStr = String(item?._id || item || '');
+            return freshMap.get(idStr) || item;
+        });
+    };
+
+    const [form1, form2, form3, form4, form5] = await Promise.all([
+        refresh(wing.form1, Form1, [
+            { path: 'teacherID', select: '-password -mobile -employeeId' },
+            { path: 'userId',    select: '-password -mobile -employeeId' },
+            { path: 'coordinatorID', select: '-password -mobile -employeeId' },
+        ]),
+        refresh(wing.form2, Form2, [
+            { path: 'grenralDetails.NameoftheVisitingTeacher', select: '-password -mobile -employeeId' },
+            { path: 'createdBy', select: '-password -mobile -employeeId' },
+        ]),
+        refresh(wing.form3, Form3, [
+            { path: 'teacherID', select: '-password -mobile -employeeId' },
+            { path: 'createdBy', select: '-password -mobile -employeeId' },
+            { path: 'grenralDetails.NameofObserver', select: '-password -mobile -employeeId' },
+        ]),
+        refresh(wing.form4, Weekly4Form, [
+            { path: 'teacherId', select: '-password -mobile -employeeId' },
+            { path: 'isInitiated.Observer', select: '-password -mobile -employeeId' },
+        ]),
+        refresh(wing.form5, CoScholastic, [
+            { path: 'grenralDetails.NameoftheVisitingTeacher', select: '-password -mobile -employeeId' },
+            { path: 'createdBy', select: '-password -mobile -employeeId' },
+        ]),
+    ]);
+
+    return { form1, form2, form3, form4, form5 };
+};
+
 // Get a single WingCoordinator entry by ID
 const getSingleWingCoordinatorById = async (req, res) => {
     try {
-        const wing = await WingCoordinator.findById(req.params.id).populate("userId","-password -coordinator -designation -email -updatedAt -__v");
+        const wing = await WingCoordinator.findById(req.params.id)
+            .populate("userId","-password -coordinator -designation -email -updatedAt -__v")
+            .lean();
         if (!wing) return res.status(404).json({ success: false, message: 'WingCoordinator not found' });
 
-        res.status(200).json({ success: true, data: wing, schoolPortal: getBackendSchoolPortal() });
+        const refreshed = await refreshWingFormsFromSources(wing);
+        const enrichedWing = {
+            ...wing,
+            ...refreshed,
+        };
+
+        res.status(200).json({ success: true, data: enrichedWing, schoolPortal: getBackendSchoolPortal() });
     } catch (error) {
         res.status(500).json({ success: false, message: 'Error fetching WingCoordinator', error: error.message });
     }
@@ -137,39 +191,7 @@ const syncWingCoordinator = async (req, res) => {
         const wing = await WingCoordinator.findById(req.params.id);
         if (!wing) return res.status(404).json({ success: false, message: 'WingCoordinator not found' });
 
-        // Helper: re-fetch an array of form snapshots from a model
-        const refresh = async (ids, Model, populate) => {
-            if (!Array.isArray(ids) || ids.length === 0) return [];
-            const mongoIds = ids.map(item => item?._id || item).filter(Boolean);
-            let query = Model.find({ _id: { $in: mongoIds } });
-            if (populate) populate.forEach(p => { query = query.populate(p); });
-            return query.lean();
-        };
-
-        const [form1, form2, form3, form4, form5] = await Promise.all([
-            refresh(wing.form1, Form1, [
-                { path: 'teacherID', select: '-password -mobile -employeeId' },
-                { path: 'userId',    select: '-password -mobile -employeeId' },
-                { path: 'coordinatorID', select: '-password -mobile -employeeId' },
-            ]),
-            refresh(wing.form2, Form2, [
-                { path: 'grenralDetails.NameoftheVisitingTeacher', select: '-password -mobile -employeeId' },
-                { path: 'createdBy', select: '-password -mobile -employeeId' },
-            ]),
-            refresh(wing.form3, Form3, [
-                { path: 'teacherID', select: '-password -mobile -employeeId' },
-                { path: 'createdBy', select: '-password -mobile -employeeId' },
-                { path: 'grenralDetails.NameofObserver', select: '-password -mobile -employeeId' },
-            ]),
-            refresh(wing.form4, Weekly4Form, [
-                { path: 'teacherId', select: '-password -mobile -employeeId' },
-                { path: 'isInitiated.Observer', select: '-password -mobile -employeeId' },
-            ]),
-            refresh(wing.form5, CoScholastic, [
-                { path: 'grenralDetails.NameoftheVisitingTeacher', select: '-password -mobile -employeeId' },
-                { path: 'createdBy', select: '-password -mobile -employeeId' },
-            ]),
-        ]);
+        const { form1, form2, form3, form4, form5 } = await refreshWingFormsFromSources(wing);
 
         // Save refreshed data back to the WingCoordinator document
         wing.form1 = form1;

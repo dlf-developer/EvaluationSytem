@@ -112,31 +112,77 @@ color: #4f6f52 !important;
 }
 
 /* ── Global Form Label & Asterisk Typography Reset ── */
-label,
+label:not(.dlf-custom-checkbox),
 .ant-form-item-label > label {
   display: block !important;
   margin-bottom: 4px !important;
   line-height: 1.35 !important;
 }
 
-label *,
-label p,
-label div,
-label h1,
-label h2,
-label h3,
-label h4,
-label h5,
-label h6,
-label span,
-label .chakra-text,
-label [class*="chakra-text"],
-label .question-label {
+label:not(.dlf-custom-checkbox) *,
+label:not(.dlf-custom-checkbox) p,
+label:not(.dlf-custom-checkbox) div,
+label:not(.dlf-custom-checkbox) h1,
+label:not(.dlf-custom-checkbox) h2,
+label:not(.dlf-custom-checkbox) h3,
+label:not(.dlf-custom-checkbox) h4,
+label:not(.dlf-custom-checkbox) h5,
+label:not(.dlf-custom-checkbox) h6,
+label:not(.dlf-custom-checkbox) span,
+label:not(.dlf-custom-checkbox) .chakra-text,
+label:not(.dlf-custom-checkbox) [class*="chakra-text"],
+label:not(.dlf-custom-checkbox) .question-label {
   display: inline !important;
   margin: 0 !important;
   margin-bottom: 0 !important;
   line-height: inherit !important;
   vertical-align: baseline !important;
+}
+
+/* ── Custom Checkbox Defensive Reset ── */
+label.dlf-custom-checkbox {
+  display: inline-flex !important;
+  align-items: center !important;
+  margin-bottom: 0 !important;
+  line-height: 1.4 !important;
+}
+
+label.dlf-custom-checkbox .dlf-checkbox-wrapper {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex-shrink: 0 !important;
+}
+
+label.dlf-custom-checkbox .dlf-checkbox-box {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex-shrink: 0 !important;
+}
+
+label.dlf-custom-checkbox .dlf-checkbox-box.size-small {
+  width: 15px !important;
+  height: 15px !important;
+  min-width: 15px !important;
+  min-height: 15px !important;
+  border-radius: 4px !important;
+}
+
+label.dlf-custom-checkbox .dlf-checkbox-box.size-middle {
+  width: 18px !important;
+  height: 18px !important;
+  min-width: 18px !important;
+  min-height: 18px !important;
+  border-radius: 5px !important;
+}
+
+label.dlf-custom-checkbox .dlf-checkbox-box.size-large {
+  width: 20px !important;
+  height: 20px !important;
+  min-width: 20px !important;
+  min-height: 20px !important;
+  border-radius: 6px !important;
 }
 
 label .text-red-500,

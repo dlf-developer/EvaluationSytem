@@ -64,6 +64,11 @@ export const Menu = {
       route: "/weekly4form",
       icon: <DatabaseFilled />,
     },
+    {
+      name: "Lesson Plans",
+      route: "/lesson-plans",
+      icon: <BookFilled />,
+    },
     { label: "Reports" },
     {
       name: "Wing Coordinator",
@@ -129,6 +134,11 @@ export const Menu = {
       route: "/weekly4form",
       icon: <DatabaseFilled />,
     },
+    {
+      name: "Lesson Plans",
+      route: "/lesson-plans",
+      icon: <BookFilled />,
+    },
     { label: "Reports" },
     {
       name: "Wing Coordinator",
@@ -185,6 +195,11 @@ export const Menu = {
       name: "Learning Progress Checklist",
       route: "/weekly4form",
       icon: <DatabaseFilled />,
+    },
+    {
+      name: "Lesson Plans",
+      route: "/lesson-plans",
+      icon: <BookFilled />,
     },
     { label: "Resources" },
     {

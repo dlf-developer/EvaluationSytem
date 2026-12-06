@@ -16,18 +16,11 @@ import { LOGO_BASE64, BANNER_BASE64 } from "./logoAssets";
 import WingCoordinatorDoc from "./Documents/WingCoordinatorDoc";
 import { mergeReportWithAttachments } from "../../Utils/pdfMerger";
 import { getAllTimes, getUserId } from "../../Utils/auth";
+import { getForm1Score as form1Score } from "../../Utils/calculateScore";
+import { normalizeFeedbackEntries } from "../../Utils/feedbackHelpers";
 import { recordFileDownloadAudit, recordViewAudit } from "../../Utils/auditLogger";
 
 // ── score helpers ─────────────────────────────────────────────────────────────
-const form1Score = (form) => {
-  if (!form) return { score: 0, total: 0 };
-  const keys = Object.keys(form).filter(k => !["totalScore","OutOf","ObservationDates"].includes(k));
-  const vals = keys.map(k => form[k]);
-  const score = vals.reduce((s, v) => s + (v === "Yes" ? 1 : v === "Sometimes" ? 0.5 : 0), 0);
-  const total = vals.filter(v => ["Yes","No","Sometimes","N/A"].includes(v)).length;
-  return { score, total };
-};
-
 const f2SectionScore = (items = []) => {
   let score = 0, total = 0;
   items.forEach(i => {
@@ -59,7 +52,7 @@ const SectionHeading = ({ children, count, colorScheme = "green" }) => (
 );
 
 // ── Form 1 card ──────────────────────────────────────────────────────────────
-const Form1Card = ({ item, index }) => {
+export const Form1Card = ({ item, index }) => {
   const tScore = form1Score(item.teacherForm);
   const oScore = form1Score(item.observerForm);
   return (
@@ -102,6 +95,44 @@ const F2_SECTIONS = [
   { key: "instruction",           label: "Instruction" },
 ];
 
+export const FeedbackDetailsSection = ({
+  observerFeedback,
+  teacherFeedback,
+  borderColor = "teal.100",
+  labelColor = "teal.600",
+  textColor = "teal.900",
+}) => {
+  const obsEntries = normalizeFeedbackEntries(observerFeedback);
+  const teacherEntries = normalizeFeedbackEntries(teacherFeedback);
+  if (obsEntries.length === 0 && teacherEntries.length === 0) return null;
+
+  const renderList = (entries, roleLabel) =>
+    entries.map((f, i) => (
+      <Flex key={`${roleLabel}-${i}`} gap={2} mb={1} align="baseline">
+        <Text fontSize="xs" color={labelColor} flexShrink={0} fontWeight="600">
+          {roleLabel}:
+        </Text>
+        <Box minW={0}>
+          {f.question ? (
+            <Text fontSize="xs" fontWeight="600" color={textColor}>
+              {f.question}
+            </Text>
+          ) : null}
+          <Text fontSize="xs" color={textColor} whiteSpace="pre-wrap">
+            {f.answer}
+          </Text>
+        </Box>
+      </Flex>
+    ));
+
+  return (
+    <Box px={4} pb={3} borderTopWidth="1px" borderTopColor={borderColor} pt={2}>
+      {renderList(obsEntries, "Obs")}
+      {renderList(teacherEntries, "Teacher")}
+    </Box>
+  );
+};
+
 const Form2Card = ({ item, index }) => (
   <Box bg="blue.50" borderRadius="lg" borderWidth="1px" borderColor="blue.100"
     borderLeftWidth="4px" borderLeftColor="blue.400"
@@ -122,27 +153,18 @@ const Form2Card = ({ item, index }) => (
         {item.totalScores}/{item.scoreOutof}
       </Badge>
     </Flex>
-    {(item.ObserverFeedback?.length > 0 || item.TeacherFeedback?.length > 0) && (
-      <Box px={4} pb={3} borderTopWidth="1px" borderTopColor="blue.100" pt={2}>
-        {item.ObserverFeedback?.length > 0 && item.ObserverFeedback.map((f, i) => (
-          <Flex key={i} gap={2} mb={1}>
-            <Text fontSize="xs" color="blue.500" flexShrink={0} fontWeight="600">Obs:</Text>
-            <Text fontSize="xs" color="blue.900">{f.answer}</Text>
-          </Flex>
-        ))}
-        {item.TeacherFeedback?.length > 0 && item.TeacherFeedback.map((f, i) => (
-          <Flex key={i} gap={2} mb={1}>
-            <Text fontSize="xs" color="blue.500" flexShrink={0} fontWeight="600">Teacher:</Text>
-            <Text fontSize="xs" color="blue.900">{f.answer}</Text>
-          </Flex>
-        ))}
-      </Box>
-    )}
+    <FeedbackDetailsSection
+      observerFeedback={item.ObserverFeedback}
+      teacherFeedback={item.TeacherFeedback}
+      borderColor="blue.100"
+      labelColor="blue.500"
+      textColor="blue.900"
+    />
   </Box>
 );
 
 // ── Form 5 card ──────────────────────────────────────────────────────────────
-const Form5Card = ({ item, index }) => (
+export const Form5Card = ({ item, index }) => (
   <Box bg="teal.50" borderRadius="lg" borderWidth="1px" borderColor="teal.100"
     borderLeftWidth="4px" borderLeftColor="teal.400"
     boxShadow="xs" mb={2} overflow="hidden">
@@ -162,6 +184,13 @@ const Form5Card = ({ item, index }) => (
         {item.percentageScore ? `${item.percentageScore}%` : "—"}
       </Badge>
     </Flex>
+    <FeedbackDetailsSection
+      observerFeedback={item.ObserverFeedback}
+      teacherFeedback={item.TeacherFeedback}
+      borderColor="teal.100"
+      labelColor="teal.600"
+      textColor="teal.900"
+    />
   </Box>
 );
 

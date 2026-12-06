@@ -48,8 +48,13 @@ function deduplicateRequests(options = {}) {
     const clientId = req.user?.id || req.user?._id || tokenKey || req.ip || 'anonymous';
     let bodyHash = '';
     try {
-      const serialized = JSON.stringify(req.body || {});
-      bodyHash = crypto.createHash('md5').update(serialized).digest('hex');
+      const contentType = req.headers?.['content-type'] || '';
+      if (contentType.toLowerCase().includes('multipart/form-data')) {
+        bodyHash = `multipart:${req.headers?.['content-length'] || '0'}`;
+      } else {
+        const serialized = JSON.stringify(req.body || {});
+        bodyHash = crypto.createHash('md5').update(serialized).digest('hex');
+      }
     } catch (_) {
       bodyHash = 'nohash';
     }

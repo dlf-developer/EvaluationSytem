@@ -46,6 +46,52 @@ export const calculateScorenew = (values, currentQuestions) => {
   });
   return { score, total };
 };
+
+const FORM1_META_KEYS = new Set([
+  "_id",
+  "totalScore",
+  "OutOf",
+  "ObservationDates",
+  "selfEvaluationScore",
+]);
+
+/**
+ * Compute Fortnightly Monitor (Form 1) score & OutOf denominator.
+ * Uses DB `totalScore` / `OutOf` when available while excluding `"N/A"` items.
+ */
+export const getForm1Score = (form) => {
+  if (!form || typeof form !== "object") return { score: 0, total: 0 };
+
+  const vals = Object.entries(form)
+    .filter(([k]) => !FORM1_META_KEYS.has(k))
+    .map(([, v]) => v);
+
+  const scoredVals = vals.filter((v) => ["Yes", "No", "Sometimes"].includes(v));
+  const computedScore = scoredVals.reduce(
+    (s, v) => s + (v === "Yes" ? 1 : v === "Sometimes" ? 0.5 : 0),
+    0
+  );
+  const computedTotal = scoredVals.length;
+
+  const dbOutOf = Number(form.OutOf);
+  const hasDbOutOf = Number.isFinite(dbOutOf) && dbOutOf > 0;
+  const dbTotalScore = Number(form.totalScore);
+  const hasDbTotalScore =
+    form.totalScore !== undefined &&
+    form.totalScore !== null &&
+    form.totalScore !== "" &&
+    Number.isFinite(dbTotalScore);
+
+  const total = hasDbOutOf
+    ? computedTotal > 0
+      ? Math.min(dbOutOf, computedTotal)
+      : dbOutOf
+    : computedTotal;
+
+  const score = hasDbTotalScore && hasDbOutOf ? dbTotalScore : computedScore;
+
+  return { score, total };
+};
 // const getTotalScorevalu = (formValue) => {
 //     const validValues = ["Yes", "No", "Sometimes"]; // Include these values
 //     const count = Object.values(formValue).filter((value) =>

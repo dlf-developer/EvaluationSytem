@@ -3,9 +3,10 @@ const router = express.Router();
 const authMiddleware = require('../middleware/authMiddleware');
 const sessionMiddleware = require('../middleware/sessionMiddleware');
 const checkPermission = require('../middleware/checkPermission');
-const { createForm, getSignleForm, TeacherContinueForm, GetcreatedBy, GetTeacherForm, editWalkthrouForm, getClassRoomForms, ReminderFormTwo, deleteFormTwo } = require('../controllers/classroomWalkthrough');
+const { createForm, getSignleForm, TeacherContinueForm, GetcreatedBy, GetTeacherForm, editWalkthrouForm, getClassRoomForms, ReminderFormTwo, deleteFormTwo, duplicateWalkthroughForm } = require('../controllers/classroomWalkthrough');
 
 router.post('/create', authMiddleware, checkPermission('walkthrough', 'canCreate'), createForm);
+router.post('/duplicate/:id', authMiddleware, checkPermission('walkthrough', 'canCreate'), duplicateWalkthroughForm);
 router.get('/get/:id', authMiddleware, getSignleForm);
 router.put('/edit/:id', authMiddleware, checkPermission('walkthrough', 'canEdit'), editWalkthrouForm);
 router.post('/teacher/:id', authMiddleware, TeacherContinueForm);

@@ -123,11 +123,7 @@ function NoteBookInisiate() {
           message.error("Error on Activity Record");
         }
         form.resetFields(); // Reset the form fields after submission
-        if (newFormId) {
-          navigate(`/notebook-checking-proforma/create/${newFormId}`);
-        } else {
-          navigate(`/notebook-checking-proforma`);
-        }
+        navigate(`/notebook-checking-proforma`);
       } else {
         message.error("Somthing went wrong");
       }

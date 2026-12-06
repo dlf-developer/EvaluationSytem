@@ -872,3 +872,95 @@ exports.deleteFormTwo = async (req, res) => {
         res.status(500).json({ message: "Error deleting form.", error: error.message });
     }
 };
+
+/**
+ * Duplicate an existing Classroom Walkthrough form into a fresh draft
+ * POST /api/classroom-walkthrough/duplicate/:id
+ */
+exports.duplicateWalkthroughForm = async (req, res) => {
+    const formId = req.params?.id;
+    const userId = req?.user?.id;
+
+    try {
+        if (!formId || !isValidObjectId(formId)) {
+            return res.status(400).json({ success: false, message: "Valid Form ID is required." });
+        }
+
+        const user = await User.findById(userId, "-password -mobile -employeeId -customId");
+        const isObserverOrAdmin =
+            user &&
+            (user.access === "Observer" ||
+                user.isDualRole ||
+                user.access === "SuperAdmin" ||
+                user.access === "Superadmin");
+
+        if (!isObserverOrAdmin) {
+            return res.status(403).json({
+                success: false,
+                message: "You do not have permission to duplicate this form.",
+            });
+        }
+
+        const original = await Form2.findById(formId);
+        if (!original) {
+            return res.status(404).json({ success: false, message: "Form not found." });
+        }
+
+        if (
+            !hasParticipantAccess(
+                original,
+                req.user,
+                ["grenralDetails.NameoftheVisitingTeacher", "createdBy", "teacherID"],
+                true
+            )
+        ) {
+            return res.status(403).json({
+                success: false,
+                message: "You do not have access to duplicate this form.",
+            });
+        }
+
+        const raw = original.toObject();
+        delete raw._id;
+        delete raw.createdAt;
+        delete raw.updatedAt;
+        delete raw.__v;
+
+        const duplicatedForm = new Form2({
+            ...raw,
+            createdBy: user._id,
+            grenralDetails: {
+                ...(raw.grenralDetails || {}),
+                DateOfObservation: new Date(),
+            },
+            isDraft: true,
+            currentStep: 0,
+            isObserverCompleted: false,
+            isTeacherCompletes: false,
+            TeacherFeedback: [],
+        });
+
+        const savedForm = await duplicatedForm.save();
+
+        recordAuditLog({
+            req,
+            action: 'CREATE',
+            module: 'Classroom Walkthrough',
+            targetId: savedForm._id,
+            details: `Duplicated Classroom Walkthrough form from ${formId} (Class: ${savedForm?.grenralDetails?.className || ''} Section: ${savedForm?.grenralDetails?.Section || ''})`,
+        });
+
+        return res.status(201).json({
+            success: true,
+            message: "Classroom Walkthrough duplicated successfully.",
+            data: savedForm,
+        });
+    } catch (error) {
+        console.error("Error duplicating Classroom Walkthrough:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Error duplicating Classroom Walkthrough.",
+            error: error.message,
+        });
+    }
+};

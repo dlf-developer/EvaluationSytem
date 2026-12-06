@@ -172,6 +172,10 @@ function ObserverNotebook() {
   const isTeacherComplete = Boolean(formDataList?.isTeacherComplete);
 
   const handleNext = () => {
+    if (!isTeacherComplete) {
+      message.warning("Teacher must complete Step 1 before the Observer can submit Step 2.");
+      return;
+    }
     form
       .validateFields()
       .then((values) => {
@@ -184,6 +188,10 @@ function ObserverNotebook() {
   };
 
   const handleSubmit = async (values) => {
+    if (!isTeacherComplete) {
+      message.warning("Teacher must complete Step 1 before the Observer can submit Step 2.");
+      return;
+    }
     setSubmitting(true);
     try {
       const payload = {
@@ -441,6 +449,45 @@ function ObserverNotebook() {
           </Flex>
         )}
 
+        {!isLoading && formDataList?._id && !isTeacherComplete ? (
+          <Box
+            bg="white"
+            p={{ base: 6, md: 8 }}
+            borderRadius="2xl"
+            borderWidth="1px"
+            borderColor="amber.200"
+            boxShadow="sm"
+            textAlign="center"
+            my={8}
+          >
+            <Flex
+              w="48px"
+              h="48px"
+              mx="auto"
+              mb={4}
+              borderRadius="full"
+              bg="amber.50"
+              color="amber.700"
+              align="center"
+              justify="center"
+            >
+              <Clock size={22} />
+            </Flex>
+            <Heading size="md" color="gray.800" mb={2}>
+              Waiting for Teacher Self-Evaluation (Step 1)
+            </Heading>
+            <Text fontSize="sm" color="gray.600" maxW="520px" mx="auto" mb={5}>
+              {teacherName} has not submitted Step 1 for {className} {section} ({subject}) yet. The Observer evaluation will unlock once the teacher completes their part.
+            </Text>
+            <Button
+              variant="outline"
+              onClick={() => navigate("/notebook-checking-proforma")}
+              className="border-gray-300 text-gray-700 hover:bg-gray-50 px-6 py-2 rounded-xl"
+            >
+              Back to Notebook Checking
+            </Button>
+          </Box>
+        ) : (
         <Form form={form} layout="vertical">
           {/* Top Header & Context Metadata Banner */}
           <Flex
@@ -869,6 +916,7 @@ function ObserverNotebook() {
             </Flex>
           </Box>
         </Form>
+        )}
       </Box>
     </Box>
   );

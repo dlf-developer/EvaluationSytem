@@ -92,6 +92,7 @@ export const PermissionsProvider = ({ children }) => {
           "/notebook-checking-proforma",
           "/co-scholastic",
           "/weekly4form",
+          "/lesson-plans",
           "/wing-coordinator",
           "/accountability",
           "/best-practices",
@@ -108,6 +109,7 @@ export const PermissionsProvider = ({ children }) => {
           "/notebook-checking-proforma",
           "/co-scholastic",
           "/weekly4form",
+          "/lesson-plans",
           "/best-practices",
         ];
         return teacherAllowed.includes(routePath);

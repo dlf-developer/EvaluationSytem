@@ -4,6 +4,7 @@ import { PlusCircleOutlined } from "../../Components/UI/Icons";
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import {
+  DuplicateWalkThrough,
   GetcreatedBy,
   TeacherwalkthroughForms,
 } from "../../redux/Form/classroomWalkthroughSlice";
@@ -212,7 +213,48 @@ function ClassroomWalkthrough() {
   const { isOpen, onOpen, onClose } = useDisclosure();
   const [deleteId, setDeleteId] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [duplicatingId, setDuplicatingId] = useState(null);
   const toast = useToast();
+
+  const handleDuplicate = useCallback(
+    async (recordId) => {
+      if (!recordId || duplicatingId) return;
+      setDuplicatingId(recordId);
+      try {
+        const res = await dispatch(DuplicateWalkThrough(recordId)).unwrap();
+        const newId = res?.data?._id;
+        if (res?.success && newId) {
+          toast({
+            title: "Form Duplicated",
+            description: "Opening duplicated Classroom Walkthrough draft.",
+            status: "success",
+            duration: 3000,
+            isClosable: true,
+          });
+          navigate(`/classroom-walkthrough/create/${newId}`);
+        } else {
+          toast({
+            title: "Error",
+            description: res?.message || "Failed to duplicate form.",
+            status: "error",
+            duration: 3000,
+            isClosable: true,
+          });
+        }
+      } catch (error) {
+        toast({
+          title: "Error",
+          description: error?.message || "Failed to duplicate form.",
+          status: "error",
+          duration: 3000,
+          isClosable: true,
+        });
+      } finally {
+        setDuplicatingId(null);
+      }
+    },
+    [dispatch, duplicatingId, navigate, toast]
+  );
 
   const handleDeleteClick = (id) => {
     setDeleteId(id);
@@ -255,6 +297,8 @@ function ClassroomWalkthrough() {
       data: GetForms || [],
       currentUserRole,
       onDelete: canDelete ? handleDeleteClick : null,
+      onDuplicate: Role === UserRole[1] ? handleDuplicate : null,
+      duplicatingId,
     });
     return baseCols.map((col) => {
       if (col.key === "className" && filterOptions?.classes?.length > 0) {
@@ -277,7 +321,7 @@ function ClassroomWalkthrough() {
       }
       return col;
     });
-  }, [GetForms, currentUserRole, filterOptions]);
+  }, [GetForms, currentUserRole, filterOptions, canDelete, handleDuplicate, duplicatingId]);
 
   return (
     <Box p={{ base: 4, md: 8 }} minH="calc(100vh - 72px)">

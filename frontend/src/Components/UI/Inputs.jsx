@@ -379,16 +379,17 @@ export const Checkbox = forwardRef(
       },
     };
 
-    const currentSize = sizeStyles[size] || sizeStyles.middle;
+    const sizeKey = sizeStyles[size] ? size : "middle";
+    const currentSize = sizeStyles[sizeKey];
     const content = children || label;
 
     return (
       <label
-        className={`inline-flex items-center gap-2 select-none transition-opacity ${
+        className={`dlf-custom-checkbox inline-flex items-center gap-2.5 select-none transition-opacity ${
           disabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer group"
         } ${className}`}
       >
-        <span className="relative inline-flex items-center justify-center shrink-0">
+        <span className="dlf-checkbox-wrapper relative inline-flex items-center justify-center shrink-0">
           <input
             ref={setMergedRef}
             type="checkbox"
@@ -400,7 +401,7 @@ export const Checkbox = forwardRef(
             {...props}
           />
           <span
-            className={`${currentSize.box} flex items-center justify-center border transition-all duration-150 ease-out shadow-2xs peer-focus-visible:ring-2 peer-focus-visible:ring-[#1a4d2e]/30 peer-focus-visible:ring-offset-1 ${
+            className={`dlf-checkbox-box size-${sizeKey} ${currentSize.box} inline-flex items-center justify-center shrink-0 border transition-all duration-150 ease-out shadow-2xs peer-focus-visible:ring-2 peer-focus-visible:ring-[#1a4d2e]/30 peer-focus-visible:ring-offset-1 ${
               isChecked || indeterminate
                 ? "bg-[#1a4d2e] border-[#1a4d2e] text-white"
                 : "bg-white border-stone-300 group-hover:border-[#1a4d2e]"
@@ -415,7 +416,7 @@ export const Checkbox = forwardRef(
         </span>
         {content && (
           <span
-            className={`${currentSize.text} font-medium text-stone-700 transition-colors ${
+            className={`${currentSize.text} font-medium text-stone-700 leading-snug transition-colors ${
               !disabled ? "group-hover:text-stone-900" : ""
             }`}
           >

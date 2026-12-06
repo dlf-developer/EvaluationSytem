@@ -44,6 +44,7 @@ const auditLogRoutes = require('./routes/auditLogRoutes');
 const analyticsRoutes = require('./routes/analyticsRoutes');
 const bestPracticeRoutes = require('./routes/bestPracticeRoutes');
 const permissionRoutes = require('./routes/permissionRoutes');
+const lessonPlanRoutes = require('./routes/lessonPlanRoutes');
 
 const app = express();
 app.set('trust proxy', 1);
@@ -126,6 +127,7 @@ app.use('/api/audit-logs', auditLogRoutes);
 app.use('/api/analytics', analyticsRoutes);
 app.use('/api/best-practices', bestPracticeRoutes);
 app.use('/api/permissions', permissionRoutes);
+app.use('/api/lesson-plans', lessonPlanRoutes);
 
 app.get('/', (req, res) => {
     return res.json({ message: "hello" });

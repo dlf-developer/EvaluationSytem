@@ -3,6 +3,12 @@ const jwt = require('jsonwebtoken');
 const AccessControl = require('../models/AccessControl');
 const User = require('../models/User');
 
+const LESSON_PLAN_ROLE_DEFAULTS = {
+  Superadmin: { canView: true, canCreate: true, canEdit: true, canDelete: true, canExport: true },
+  Observer:   { canView: true, canCreate: true, canEdit: true, canDelete: false, canExport: true },
+  Teacher:    { canView: true, canCreate: true, canEdit: true, canDelete: false, canExport: false },
+};
+
 function getConfiguredAdminPin() {
   if (process.env.ADMIN_SECRET_PIN) {
     return String(process.env.ADMIN_SECRET_PIN).trim();
@@ -111,6 +117,9 @@ exports.getMyPermissions = async (req, res) => {
 
     // Deep merge: user override takes precedence over role defaults
     const effectiveTabs = { ...roleTabs, ...userTabs };
+    if (effectiveTabs['/lesson-plans'] === undefined) {
+      effectiveTabs['/lesson-plans'] = true;
+    }
 
     const effectiveDocs = {};
     const allDocKeys = new Set([...Object.keys(roleDocs), ...Object.keys(userDocs)]);
@@ -123,6 +132,10 @@ exports.getMyPermissions = async (req, res) => {
         canDelete: userDocs[docKey]?.canDelete !== undefined ? userDocs[docKey].canDelete : Boolean(roleDocs[docKey]?.canDelete),
         canExport: userDocs[docKey]?.canExport !== undefined ? userDocs[docKey].canExport : Boolean(roleDocs[docKey]?.canExport),
       };
+    }
+
+    if (!effectiveDocs.lessonPlans && LESSON_PLAN_ROLE_DEFAULTS[roleName]) {
+      effectiveDocs.lessonPlans = LESSON_PLAN_ROLE_DEFAULTS[roleName];
     }
 
     return res.status(200).json({
@@ -159,10 +172,15 @@ exports.getPermissionsMatrix = async (req, res) => {
     const rolesMap = {};
 
     for (const rc of roleConfigs) {
-      rolesMap[rc.roleName] = {
-        tabs: rc.tabs instanceof Map ? Object.fromEntries(rc.tabs) : rc.tabs || {},
-        documents: rc.documents instanceof Map ? Object.fromEntries(rc.documents) : rc.documents || {},
-      };
+      const tabs = rc.tabs instanceof Map ? Object.fromEntries(rc.tabs) : rc.tabs || {};
+      const documents = rc.documents instanceof Map ? Object.fromEntries(rc.documents) : rc.documents || {};
+      if (tabs['/lesson-plans'] === undefined) {
+        tabs['/lesson-plans'] = true;
+      }
+      if (!documents.lessonPlans && LESSON_PLAN_ROLE_DEFAULTS[rc.roleName]) {
+        documents.lessonPlans = LESSON_PLAN_ROLE_DEFAULTS[rc.roleName];
+      }
+      rolesMap[rc.roleName] = { tabs, documents };
     }
 
     // Fetch all user overrides with populated user info

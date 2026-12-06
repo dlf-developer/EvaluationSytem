@@ -14,7 +14,7 @@
 import React from "react";
 import { Box, Text, Flex, Tag, Stack, Button } from "@chakra-ui/react";
 import { Link } from "react-router-dom";
-import { Pencil, Trash2 } from "lucide-react";
+import { Copy, Pencil, Trash2 } from "lucide-react";
 import { DeleteFilled, EditOutlined, CommentOutlined } from "../UI/Icons";
 import { getAllTimes, isDualRoleUser, normalizeUserAccess } from "../../Utils/auth";
 import { UserRole } from "../../config/config";
@@ -282,7 +282,8 @@ export const getFortnightlyColumns = ({
     title: "Action",
     key: "action",
     dataIndex: "action",
-    width: "320px",
+    width: "400px",
+    minWidth: "360px",
     render: (_, record) => {
       const { isTeacherComplete, isCoordinatorComplete, isObserverInitiation } =
         record;
@@ -377,6 +378,8 @@ export const getClassroomColumns = ({
   filterOptions = {},
   currentUserRole,
   onDelete,
+  onDuplicate,
+  duplicatingId,
 }) => [
   {
     title: currentUserRole === UserRole[2] ? "Observer Name" : "Teacher Name",
@@ -548,7 +551,8 @@ export const getClassroomColumns = ({
     title: "Action",
     key: "action",
     dataIndex: "action",
-    width: "320px",
+    width: "400px",
+    minWidth: "360px",
     render: (_, record) => {
       const { isTeacherCompletes, isObserverCompleted } = record;
       const renderAction = () => {
@@ -577,6 +581,29 @@ export const getClassroomColumns = ({
                   Edit
                 </Button>
               </Link>
+            )}
+            {currentUserRole === UserRole[1] && onDuplicate && (
+              <Button
+                size="sm"
+                variant="outline"
+                borderColor="stone.300"
+                color="#2D2A26"
+                bg="white"
+                _hover={{
+                  borderColor: "#1a4d2e",
+                  color: "#1a4d2e",
+                  bg: "rgba(74, 103, 65, 0.06)",
+                }}
+                fontWeight="medium"
+                flexShrink={0}
+                leftIcon={<Copy size={13} />}
+                isLoading={duplicatingId === record._id}
+                isDisabled={Boolean(duplicatingId)}
+                onClick={() => onDuplicate(record._id)}
+                title="Duplicate Form"
+              >
+                Duplicate
+              </Button>
             )}
             {currentUserRole === UserRole[2] && !isTeacherCompletes && (
               <Link to={`/classroom-walkthrough/create/${record._id}`}>
@@ -866,7 +893,8 @@ export const getNotebookColumns = ({
     title: "Action",
     key: "action",
     dataIndex: "action",
-    width: "320px",
+    width: "400px",
+    minWidth: "360px",
     render: (_, record) => {
       const { isObserverComplete, isTeacherComplete, isReflation } = record;
 
@@ -943,6 +971,11 @@ export const getNotebookColumns = ({
 
         // ── 3. Observer Actions ──
         if (currentUserRole === UserRole[1]) {
+          // Step 1 (Teacher self-evaluation) must finish before Observer can fill Step 2
+          if (!isTeacherComplete) {
+            return <Reminder id={record?._id} type="form3" size="sm" />;
+          }
+
           if (!isObserverComplete) {
             return (
               <Link to={`/notebook-checking-proforma/create/${record._id}`}>
@@ -959,7 +992,7 @@ export const getNotebookColumns = ({
             );
           }
 
-          if (!isTeacherComplete || !isReflation) {
+          if (!isReflation) {
             return <Reminder id={record?._id} type="form3" size="sm" />;
           }
 
@@ -1080,7 +1113,8 @@ export const getWeeklyColumns = ({ data = [], currentUserRole, onDelete }) => [
     title: "Action",
     key: "action",
     dataIndex: "action",
-    width: "320px",
+    width: "400px",
+    minWidth: "360px",
     render: (_, record) => (
       <Flex gap={2} align="center" flexWrap="nowrap">
         <Link to={`/weekly4form/report/${record._id}`}>
@@ -2586,7 +2620,8 @@ export const getCoScholasticColumns = ({
     title: "Action",
     key: "action",
     dataIndex: "action",
-    width: "320px",
+    width: "400px",
+    minWidth: "360px",
     render: (_, record) => {
       const { isTeacherCompletes, isObserverCompleted } = record;
       const renderAction = () => {

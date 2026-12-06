@@ -1,10 +1,18 @@
 const AccessControl = require('../models/AccessControl');
 
+const MODULE_ROLE_DEFAULTS = {
+  lessonPlans: {
+    Superadmin: { canView: true, canCreate: true, canEdit: true, canDelete: true, canExport: true },
+    Observer:   { canView: true, canCreate: true, canEdit: true, canDelete: false, canExport: true },
+    Teacher:    { canView: true, canCreate: true, canEdit: true, canDelete: false, canExport: false },
+  },
+};
+
 /**
  * Dynamic Permission Checking Middleware
  * Checks user-level overrides first, then role-level defaults.
  * 
- * @param {string} docType - Document/feature identifier (e.g. 'fortnightly', 'bestPractices')
+ * @param {string} docType - Document/feature identifier (e.g. 'fortnightly', 'bestPractices', 'lessonPlans')
  * @param {string} action - 'canDelete' | 'canEdit' | 'canCreate' | 'canView' | 'canExport'
  */
 const checkPermission = (docType, action) => async (req, res, next) => {
@@ -43,6 +51,7 @@ const checkPermission = (docType, action) => async (req, res, next) => {
     }
 
     // 2. Check role-level default
+    let roleDocConfigured = false;
     if (roleName) {
       const roleConfig = await AccessControl.findOne({ targetType: 'role', roleName }).lean();
       if (roleConfig?.documents) {
@@ -50,10 +59,18 @@ const checkPermission = (docType, action) => async (req, res, next) => {
           ? Object.fromEntries(roleConfig.documents)
           : roleConfig.documents;
 
-        if (roleDocs[docType]?.[action] === true) {
-          return next();
+        if (roleDocs[docType] !== undefined) {
+          roleDocConfigured = true;
+          if (roleDocs[docType]?.[action] === true) {
+            return next();
+          }
         }
       }
+    }
+
+    // 2b. Unconfigured new-module fallback when existing DB role doc lacks the key
+    if (!roleDocConfigured && MODULE_ROLE_DEFAULTS[docType]?.[roleName]?.[action] === true) {
+      return next();
     }
 
     // 3. Superadmin fallback (unless explicitly denied above)

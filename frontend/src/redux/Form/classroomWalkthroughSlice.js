@@ -6,6 +6,11 @@ export const CreateWalkThrough = createAsyncThunk('CreateWalkThrough', async (pa
   return response.data;
 });
 
+export const DuplicateWalkThrough = createAsyncThunk('DuplicateWalkThrough', async (id) => {
+  const response = await axiosInstanceToken.post(`classroom-walkthrough/duplicate/${id}`);
+  return response.data;
+});
+
 export const GetWalkThroughForm = createAsyncThunk('GetWalkThroughForm', async (payload) => {
   const response = await axiosInstanceToken.get(`classroom-walkthrough/get/${payload}`);
   return response.data;

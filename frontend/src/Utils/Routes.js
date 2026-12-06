@@ -49,6 +49,7 @@ import NoteBookInisiate from "../Pages/Observer/NoteBookInisiate";
 import Weekly4FormReport from "../Pages/Reports/Weekly4FormReport";
 import Fortnightly from "../Pages/Admin/Fortnightly";
 import BestPractices from "../Pages/BestPractices/BestPractices";
+import LessonPlansPage from "../Pages/LessonPlans/LessonPlansPage";
 import ClassRoom from "../Pages/Admin/ClassRoom";
 import NoteBook from "../Pages/Admin/NootBook";
 import Weekly from "../Pages/Admin/Weekly";
@@ -150,6 +151,8 @@ const protects = {
           element: <NotebookComplete />,
         },
         { path: "/my-portfolio", element: <TeacherPortfolio /> },
+        { path: "/lesson-plans", element: <LessonPlansPage /> },
+        { path: "/lesson-plans/:view", element: <LessonPlansPage /> },
         { path: "/best-practices", element: <BestPractices /> },
         { path: "/best-practices/:id", element: <BestPractices /> },
         { path: "*", element: <NotFound404 /> },
@@ -247,6 +250,8 @@ const protects = {
         { path: "/audit-logs", element: <AuditLogs /> },
         { path: "/permissions", element: <PermissionsManagement /> },
         { path: "/analytics-insights", element: <ExecutiveAnalytics /> },
+        { path: "/lesson-plans", element: <LessonPlansPage /> },
+        { path: "/lesson-plans/:view", element: <LessonPlansPage /> },
         { path: "/best-practices", element: <BestPractices /> },
         { path: "/best-practices/:id", element: <BestPractices /> },
         { path: "*", element: <NotFound404 /> },
@@ -354,6 +359,8 @@ const protects = {
         { path: "/accountability/:id", element: <AccountabilityForm /> },
         { path: "/accountability/report/:id", element: <AccountabilityReport /> },
         { path: "/analytics-insights", element: <ExecutiveAnalytics /> },
+        { path: "/lesson-plans", element: <LessonPlansPage /> },
+        { path: "/lesson-plans/:view", element: <LessonPlansPage /> },
         { path: "/best-practices", element: <BestPractices /> },
         { path: "/best-practices/:id", element: <BestPractices /> },
         { path: "*", element: <NotFound404 /> },
