@@ -43,12 +43,55 @@ import {
 import LessonPlanPreviewDrawer from "./LessonPlanPreviewDrawer";
 import LessonPlanForm from "./LessonPlanForm";
 
+const LESSON_PLAN_FILTER_STORAGE_PREFIX = "dlf_lesson_plan_filters_v1";
+
+const readStoredFilters = (storageKey) => {
+  try {
+    const raw = window.localStorage.getItem(storageKey);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+};
+
+const normalizeMultiFilter = (val) => {
+  if (Array.isArray(val)) {
+    return Array.from(new Set(val.map((v) => String(v).trim()).filter(Boolean)));
+  }
+  if (typeof val === "string" && val.trim()) {
+    return [val.trim()];
+  }
+  return [];
+};
+
+const writeStoredFilters = (storageKey, filters) => {
+  try {
+    const hasAny = Object.values(filters).some((v) =>
+      Array.isArray(v) ? v.length > 0 : Boolean(v)
+    );
+    if (!hasAny) {
+      window.localStorage.removeItem(storageKey);
+    } else {
+      window.localStorage.setItem(storageKey, JSON.stringify(filters));
+    }
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+};
+
 function LessonPlansPage() {
   const { view } = useParams();
   const navigate = useNavigate();
   const userData = getUserId();
   const currentUserId = userData?.id || userData?._id || "";
   const isSuperadmin = userData?.access === "Superadmin";
+  const filterStorageKey = `${LESSON_PLAN_FILTER_STORAGE_PREFIX}_${currentUserId || "default"}`;
+  const initialStoredFilters = useMemo(
+    () => readStoredFilters(filterStorageKey),
+    [filterStorageKey]
+  );
   const { canPerform } = usePermissions();
 
   const canViewPlans = canPerform("lessonPlans", "canView");
@@ -71,11 +114,28 @@ function LessonPlansPage() {
   const [loading, setLoading] = useState(true);
   const [refreshingPlans, setRefreshingPlans] = useState(false);
 
-  // Filters
-  const [filterClassId, setFilterClassId] = useState("");
-  const [filterSubject, setFilterSubject] = useState("");
-  const [filterStatus, setFilterStatus] = useState("");
-  const [searchQuery, setSearchQuery] = useState("");
+  // Filters (persisted per user in localStorage)
+  const [filterClassIds, setFilterClassIds] = useState(() =>
+    normalizeMultiFilter(
+      initialStoredFilters.filterClassIds ?? initialStoredFilters.filterClassId
+    )
+  );
+  const [filterSections, setFilterSections] = useState(() =>
+    normalizeMultiFilter(
+      initialStoredFilters.filterSections ?? initialStoredFilters.filterSection
+    )
+  );
+  const [filterSubjects, setFilterSubjects] = useState(() =>
+    normalizeMultiFilter(
+      initialStoredFilters.filterSubjects ?? initialStoredFilters.filterSubject
+    )
+  );
+  const [filterStatus, setFilterStatus] = useState(
+    () => initialStoredFilters.filterStatus || ""
+  );
+  const [searchQuery, setSearchQuery] = useState(
+    () => initialStoredFilters.searchQuery || ""
+  );
 
   // Drawer & Edit state
   const [previewPlan, setPreviewPlan] = useState(null);
@@ -129,25 +189,88 @@ function LessonPlansPage() {
     loadPlansForWeek(selectedWeek.weekKey, hasLoadedPlansRef.current);
   }, [selectedWeek.weekKey, loadPlansForWeek]);
 
-  // All unique subjects dynamically extracted from ClassDetails in DB
-  const allSubjects = useMemo(() => {
+  // Persist active filters to localStorage whenever changed
+  useEffect(() => {
+    writeStoredFilters(filterStorageKey, {
+      filterClassIds,
+      filterSections,
+      filterSubjects,
+      filterStatus,
+      searchQuery,
+    });
+  }, [
+    filterStorageKey,
+    filterClassIds,
+    filterSections,
+    filterSubjects,
+    filterStatus,
+    searchQuery,
+  ]);
+
+  // Auto-prune stale persisted filters once ClassDetails load from DB
+  useEffect(() => {
+    if (classDetails.length === 0) return;
+
+    const validClassIds = filterClassIds.filter((id) =>
+      classDetails.some((c) => String(c._id) === String(id))
+    );
+
+    if (validClassIds.length !== filterClassIds.length) {
+      setFilterClassIds(validClassIds);
+      return;
+    }
+
+    const scopeClasses =
+      validClassIds.length > 0
+        ? classDetails.filter((c) => validClassIds.includes(String(c._id)))
+        : classDetails;
+
+    if (filterSections.length > 0) {
+      const validSectionSet = new Set(
+        scopeClasses.flatMap((c) =>
+          (c.sections || []).map((s) => s?.name?.trim().toLowerCase()).filter(Boolean)
+        )
+      );
+      const nextSections = filterSections.filter((sec) =>
+        validSectionSet.has(sec.toLowerCase())
+      );
+      if (nextSections.length !== filterSections.length) {
+        setFilterSections(nextSections);
+      }
+    }
+
+    if (filterSubjects.length > 0) {
+      const validSubjectSet = new Set(
+        scopeClasses.flatMap((c) =>
+          (c.subjects || []).map((s) => s?.name?.trim().toLowerCase()).filter(Boolean)
+        )
+      );
+      const nextSubjects = filterSubjects.filter((sub) =>
+        validSubjectSet.has(sub.toLowerCase())
+      );
+      if (nextSubjects.length !== filterSubjects.length) {
+        setFilterSubjects(nextSubjects);
+      }
+    }
+  }, [classDetails, filterClassIds, filterSections, filterSubjects]);
+
+  const visibleClasses = useMemo(() => {
+    if (filterClassIds.length === 0) return classDetails;
+    return classDetails.filter((c) => filterClassIds.includes(String(c._id)));
+  }, [classDetails, filterClassIds]);
+
+  const allSections = useMemo(() => {
     const set = new Set();
-    classDetails.forEach((cls) => {
-      (cls.subjects || []).forEach((s) => {
+    visibleClasses.forEach((cls) => {
+      (cls.sections || []).forEach((s) => {
         const name = s?.name?.trim();
         if (name) set.add(name);
       });
     });
     return Array.from(set);
-  }, [classDetails]);
+  }, [visibleClasses]);
 
-  const visibleClasses = useMemo(() => {
-    if (!filterClassId) return classDetails;
-    return classDetails.filter((c) => String(c._id) === String(filterClassId));
-  }, [classDetails, filterClassId]);
-
-  const visibleSubjects = useMemo(() => {
-    if (filterSubject) return [filterSubject];
+  const allSubjects = useMemo(() => {
     const set = new Set();
     visibleClasses.forEach((cls) => {
       (cls.subjects || []).forEach((s) => {
@@ -156,17 +279,70 @@ function LessonPlansPage() {
       });
     });
     return Array.from(set);
-  }, [visibleClasses, filterSubject]);
+  }, [visibleClasses]);
+
+  const handleClassFilterChange = (vals) => {
+    const nextClassIds = normalizeMultiFilter(vals);
+    setFilterClassIds(nextClassIds);
+
+    const scopeClasses =
+      nextClassIds.length > 0
+        ? classDetails.filter((c) => nextClassIds.includes(String(c._id)))
+        : classDetails;
+
+    if (filterSections.length > 0) {
+      const validSectionSet = new Set(
+        scopeClasses.flatMap((c) =>
+          (c.sections || []).map((s) => s?.name?.trim().toLowerCase()).filter(Boolean)
+        )
+      );
+      const nextSections = filterSections.filter((sec) =>
+        validSectionSet.has(sec.toLowerCase())
+      );
+      if (nextSections.length !== filterSections.length) {
+        setFilterSections(nextSections);
+      }
+    }
+
+    if (filterSubjects.length > 0) {
+      const validSubjectSet = new Set(
+        scopeClasses.flatMap((c) =>
+          (c.subjects || []).map((s) => s?.name?.trim().toLowerCase()).filter(Boolean)
+        )
+      );
+      const nextSubjects = filterSubjects.filter((sub) =>
+        validSubjectSet.has(sub.toLowerCase())
+      );
+      if (nextSubjects.length !== filterSubjects.length) {
+        setFilterSubjects(nextSubjects);
+      }
+    }
+  };
+
+  const visibleSubjects = useMemo(() => {
+    if (filterSubjects.length > 0) {
+      const lowerSet = new Set(filterSubjects.map((s) => s.toLowerCase()));
+      const matching = allSubjects.filter((sub) => lowerSet.has(sub.toLowerCase()));
+      return matching.length > 0 ? matching : filterSubjects;
+    }
+    return allSubjects;
+  }, [allSubjects, filterSubjects]);
 
   // Summary counters for active week across visible class-subject cells
   const weekSummary = useMemo(() => {
     let totalCells = 0;
     let uploadedCells = 0;
+    const sectionLowerSet = new Set(filterSections.map((s) => s.toLowerCase()));
+
     visibleClasses.forEach((cls) => {
       const secs = (cls.sections || []).map((s) => s?.name?.trim()).filter(Boolean);
       const clsSubs = (cls.subjects || []).map((s) => s?.name?.trim()).filter(Boolean);
       const effectiveSecs = secs.length > 0 ? secs : ["Default"];
-      effectiveSecs.forEach((sec) => {
+      const filteredSecs =
+        sectionLowerSet.size > 0
+          ? effectiveSecs.filter((sec) => sectionLowerSet.has(sec.toLowerCase()))
+          : effectiveSecs;
+      filteredSecs.forEach((sec) => {
         visibleSubjects.forEach((sub) => {
           if (clsSubs.length > 0 && !clsSubs.includes(sub)) return;
           totalCells += 1;
@@ -182,7 +358,7 @@ function LessonPlansPage() {
       pendingCells: Math.max(0, totalCells - uploadedCells),
       plansCount: plans.length,
     };
-  }, [visibleClasses, visibleSubjects, plans]);
+  }, [visibleClasses, visibleSubjects, filterSections, plans]);
 
   const handleSwitchTab = (nextTab) => {
     if (nextTab === "upload" && !canCreatePlan) return;
@@ -249,7 +425,8 @@ function LessonPlansPage() {
         selectedWeek,
         visibleClasses,
         visibleSubjects,
-        plans
+        plans,
+        filterSections
       );
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(csv);
@@ -305,20 +482,27 @@ function LessonPlansPage() {
         .map((s) => s?.name?.trim())
         .filter(Boolean);
       const classSections = rawSections.length > 0 ? rawSections : ["Default"];
+      const sectionLowerSet = new Set(filterSections.map((s) => s.toLowerCase()));
+      const visibleClassSections =
+        sectionLowerSet.size > 0
+          ? classSections.filter((sec) => sectionLowerSet.has(sec.toLowerCase()))
+          : classSections;
+
+      if (visibleClassSections.length === 0) return;
 
       const rawSubjects = (cls.subjects || [])
         .map((s) => s?.name?.trim())
         .filter(Boolean);
 
-      const classSubjects = filterSubject
-        ? rawSubjects.filter(
-            (sub) => sub.toLowerCase() === filterSubject.toLowerCase()
-          )
-        : rawSubjects;
+      const subjectLowerSet = new Set(filterSubjects.map((s) => s.toLowerCase()));
+      const classSubjects =
+        subjectLowerSet.size > 0
+          ? rawSubjects.filter((sub) => subjectLowerSet.has(sub.toLowerCase()))
+          : rawSubjects;
 
       if (classSubjects.length === 0) return;
 
-      const rawRows = classSections.map((sec) => {
+      const rawRows = visibleClassSections.map((sec) => {
         const cards = classSubjects.map((sub) => ({
           key: `${cls._id}-${sec}-${sub}`,
           subject: sub,
@@ -380,7 +564,7 @@ function LessonPlansPage() {
     });
 
     return bands;
-  }, [visibleClasses, filterSubject, filterStatus, normalizedQuery, plans]);
+  }, [visibleClasses, filterSections, filterSubjects, filterStatus, normalizedQuery, plans]);
 
   if (!canViewPlans) {
     return (
@@ -555,6 +739,25 @@ function LessonPlansPage() {
                       <Spin size="small" /> Updating...
                     </span>
                   )}
+                  {(filterClassIds.length > 0 ||
+                    filterSections.length > 0 ||
+                    filterSubjects.length > 0 ||
+                    filterStatus ||
+                    searchQuery) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFilterClassIds([]);
+                        setFilterSections([]);
+                        setFilterSubjects([]);
+                        setFilterStatus("");
+                        setSearchQuery("");
+                      }}
+                      className="text-xs font-semibold text-[#1a4d2e] hover:underline"
+                    >
+                      Reset filters
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -562,8 +765,10 @@ function LessonPlansPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-center pt-1 border-t border-stone-100">
                 <div className="lg:col-span-2">
                   <Select
-                    value={filterClassId}
-                    onChange={(val) => setFilterClassId(val || "")}
+                    mode="multiple"
+                    maxTagCount="responsive"
+                    value={filterClassIds}
+                    onChange={handleClassFilterChange}
                     placeholder="All classes"
                     allowClear
                     showSearch
@@ -580,10 +785,30 @@ function LessonPlansPage() {
                   </Select>
                 </div>
 
-                <div className="lg:col-span-3">
+                <div className="lg:col-span-2">
                   <Select
-                    value={filterSubject}
-                    onChange={(val) => setFilterSubject(val || "")}
+                    mode="multiple"
+                    maxTagCount="responsive"
+                    value={filterSections}
+                    onChange={(vals) => setFilterSections(normalizeMultiFilter(vals))}
+                    placeholder="All sections"
+                    allowClear
+                    showSearch
+                  >
+                    {allSections.map((sec) => (
+                      <Option key={sec} value={sec} label={sec}>
+                        {sec}
+                      </Option>
+                    ))}
+                  </Select>
+                </div>
+
+                <div className="lg:col-span-2">
+                  <Select
+                    mode="multiple"
+                    maxTagCount="responsive"
+                    value={filterSubjects}
+                    onChange={(vals) => setFilterSubjects(normalizeMultiFilter(vals))}
                     placeholder="All subjects"
                     allowClear
                     showSearch
@@ -612,7 +837,7 @@ function LessonPlansPage() {
                   </Select>
                 </div>
 
-                <div className="lg:col-span-3">
+                <div className={canExportCsv ? "lg:col-span-2" : "lg:col-span-4"}>
                   <div className="relative flex items-center">
                     <Search className="w-4 h-4 text-stone-400 absolute left-3 pointer-events-none" />
                     <Input

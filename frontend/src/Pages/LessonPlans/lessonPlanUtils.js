@@ -194,7 +194,22 @@ export const findPlanForCell = (plans = [], classId, sectionName, subjectName) =
 /**
  * Build CSV content for the active week's Class x Section x Subject matrix.
  */
-export const buildLessonPlansCsv = (weekDescriptor, classes = [], subjects = [], plans = []) => {
+export const buildLessonPlansCsv = (
+  weekDescriptor,
+  classes = [],
+  subjects = [],
+  plans = [],
+  sectionFilter = []
+) => {
+  const normalizedSectionFilters = (
+    Array.isArray(sectionFilter)
+      ? sectionFilter
+      : sectionFilter
+      ? [sectionFilter]
+      : []
+  )
+    .map((s) => String(s).trim().toLowerCase())
+    .filter(Boolean);
   const csvEscape = (val) => `"${String(val ?? "").replace(/"/g, '""')}"`;
   const rows = [
     [
@@ -216,8 +231,14 @@ export const buildLessonPlansCsv = (weekDescriptor, classes = [], subjects = [],
     const classSections = (cls.sections || []).map((s) => s?.name?.trim()).filter(Boolean);
     const classSubjects = (cls.subjects || []).map((s) => s?.name?.trim()).filter(Boolean);
     const effectiveSections = classSections.length > 0 ? classSections : ["Default"];
+    const targetSections =
+      normalizedSectionFilters.length > 0
+        ? effectiveSections.filter((sec) =>
+            normalizedSectionFilters.includes(sec.toLowerCase())
+          )
+        : effectiveSections;
 
-    effectiveSections.forEach((sec) => {
+    targetSections.forEach((sec) => {
       subjects.forEach((sub) => {
         if (classSubjects.length > 0 && !classSubjects.includes(sub)) {
           return;

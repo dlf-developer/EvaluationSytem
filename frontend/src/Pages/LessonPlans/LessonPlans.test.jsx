@@ -138,6 +138,7 @@ const renderPage = (initialRoute = "/lesson-plans") =>
 describe("LessonPlansPage (Dynamic DB Matrix, Previews, and Permissions)", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    window.localStorage.clear();
     fetchClassDetailsForLessonPlansApi.mockResolvedValue(MOCK_CLASSES);
     fetchLessonPlansApi.mockResolvedValue(MOCK_PLANS);
     fetchLessonPlanPreviewApi.mockResolvedValue({
@@ -185,7 +186,7 @@ describe("LessonPlansPage (Dynamic DB Matrix, Previews, and Permissions)", () =>
       expect(screen.getByText("Class I - A")).toBeInTheDocument();
       expect(screen.getAllByText("Linear Equations")).toHaveLength(2);
     });
-    expect(screen.queryByText(/All sections/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/All sections \(/i)).not.toBeInTheDocument();
   });
 
   test("owner Teacher can edit own plan but NOT delete, and cannot edit another teacher's plan", async () => {
@@ -274,5 +275,163 @@ describe("LessonPlansPage (Dynamic DB Matrix, Previews, and Permissions)", () =>
       expect(screen.getByText("Visual")).toBeInTheDocument();
       expect(screen.getByRole("button", { name: /Upload Plan/i })).toBeInTheDocument();
     });
+  });
+
+  test("filters overview section-wise via custom Section selector and resets cleanly", async () => {
+    getUserId.mockReturnValue({ id: "teacher-1", name: "Pooja Verma", access: "Teacher" });
+    usePermissions.mockReturnValue({
+      canPerform: () => true,
+    });
+
+    renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByText("Class VII - Lily")).toBeInTheDocument();
+      expect(screen.getByText("Class VII - Rose")).toBeInTheDocument();
+      expect(screen.getByText("Class I - A")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByText("All sections"));
+    await waitFor(() => {
+      expect(screen.getByText("Rose")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByText("Rose"));
+
+    await waitFor(() => {
+      expect(screen.getByText("Class VII - Rose")).toBeInTheDocument();
+      expect(screen.queryByText("Class VII - Lily")).not.toBeInTheDocument();
+      expect(screen.queryByText("Class I - A")).not.toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByText("Reset filters"));
+    await waitFor(() => {
+      expect(screen.getByText("Class VII - Lily")).toBeInTheDocument();
+      expect(screen.getByText("Class I - A")).toBeInTheDocument();
+    });
+  });
+
+  test("persists applied filters to localStorage and auto-applies them when returning", async () => {
+    getUserId.mockReturnValue({ id: "teacher-1", name: "Pooja Verma", access: "Teacher" });
+    usePermissions.mockReturnValue({
+      canPerform: () => true,
+    });
+
+    const firstRender = renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByText("Class VII - Lily")).toBeInTheDocument();
+      expect(screen.getByText("Class VII - Rose")).toBeInTheDocument();
+    });
+
+    // Apply Section filter ("Rose") and Search query ("Equations")
+    fireEvent.click(screen.getByText("All sections"));
+    await waitFor(() => {
+      expect(screen.getByText("Rose")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByText("Rose"));
+
+    const searchBox = screen.getByLabelText("Search teacher or topic");
+    fireEvent.change(searchBox, { target: { value: "Equations" } });
+
+    await waitFor(() => {
+      expect(screen.getByText("Class VII - Rose")).toBeInTheDocument();
+      expect(screen.queryByText("Class VII - Lily")).not.toBeInTheDocument();
+    });
+
+    const savedRaw = window.localStorage.getItem("dlf_lesson_plan_filters_v1_teacher-1");
+    expect(savedRaw).toBeTruthy();
+    expect(JSON.parse(savedRaw)).toMatchObject({
+      filterSections: ["Rose"],
+      searchQuery: "Equations",
+    });
+
+    // Unmount and re-mount (simulate navigating away and coming back)
+    firstRender.unmount();
+    renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByText("Class VII - Rose")).toBeInTheDocument();
+      expect(screen.queryByText("Class VII - Lily")).not.toBeInTheDocument();
+      expect(screen.queryByText("Class I - A")).not.toBeInTheDocument();
+      expect(screen.getByLabelText("Search teacher or topic")).toHaveValue("Equations");
+    });
+
+    // Resetting clears persisted storage
+    fireEvent.click(screen.getByText("Reset filters"));
+    await waitFor(() => {
+      expect(screen.getByText("Class VII - Lily")).toBeInTheDocument();
+      expect(window.localStorage.getItem("dlf_lesson_plan_filters_v1_teacher-1")).toBeNull();
+    });
+  });
+
+  test("supports multi-selecting classes, sections, and subjects simultaneously", async () => {
+    getUserId.mockReturnValue({ id: "teacher-1", name: "Pooja Verma", access: "Teacher" });
+    usePermissions.mockReturnValue({
+      canPerform: () => true,
+    });
+
+    renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByText("Class VII - Lily")).toBeInTheDocument();
+      expect(screen.getByText("Class VII - Rose")).toBeInTheDocument();
+      expect(screen.getByText("Class I - A")).toBeInTheDocument();
+    });
+
+    const clickDropdownOption = (label) => {
+      const optEl = screen
+        .getAllByText(label)
+        .find((el) => Boolean(el.closest(".shadow-xl")));
+      expect(optEl).toBeTruthy();
+      fireEvent.click(optEl);
+    };
+
+    // Select both Class I and Class VII
+    fireEvent.click(screen.getByText("All classes"));
+    await waitFor(() => {
+      expect(
+        screen.getAllByText("Class I").some((el) => Boolean(el.closest(".shadow-xl")))
+      ).toBe(true);
+    });
+    clickDropdownOption("Class I");
+    clickDropdownOption("Class VII");
+    fireEvent.mouseDown(document.body);
+
+    // Select multiple sections: A and Rose (hides Lily)
+    fireEvent.click(screen.getByText("All sections"));
+    await waitFor(() => {
+      expect(
+        screen.getAllByText("Rose").some((el) => Boolean(el.closest(".shadow-xl")))
+      ).toBe(true);
+    });
+    clickDropdownOption("A");
+    clickDropdownOption("Rose");
+    fireEvent.mouseDown(document.body);
+
+    // Select multiple subjects: Art and Mathematics (hides Science)
+    fireEvent.click(screen.getByText("All subjects"));
+    await waitFor(() => {
+      expect(
+        screen.getAllByText("Mathematics").some((el) => Boolean(el.closest(".shadow-xl")))
+      ).toBe(true);
+    });
+    clickDropdownOption("Art");
+    clickDropdownOption("Mathematics");
+    fireEvent.mouseDown(document.body);
+
+    await waitFor(() => {
+      expect(screen.getByText("Class I - A")).toBeInTheDocument();
+      expect(screen.getByText("Class VII - Rose")).toBeInTheDocument();
+      expect(screen.queryByText("Class VII - Lily")).not.toBeInTheDocument();
+      expect(screen.getByText("Linear Equations")).toBeInTheDocument();
+      expect(screen.queryByText("Light, shadows and reflections")).not.toBeInTheDocument();
+    });
+
+    const saved = JSON.parse(
+      window.localStorage.getItem("dlf_lesson_plan_filters_v1_teacher-1")
+    );
+    expect(saved.filterClassIds).toEqual(["cls-1", "cls-7"]);
+    expect(saved.filterSections).toEqual(["A", "Rose"]);
+    expect(saved.filterSubjects).toEqual(["Art", "Mathematics"]);
   });
 });
