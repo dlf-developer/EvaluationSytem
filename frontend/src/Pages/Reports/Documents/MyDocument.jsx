@@ -7,7 +7,7 @@ import {
   StyleSheet,
   Image,
 } from "@react-pdf/renderer";
-import { LOGO_BASE64, BANNER_BASE64 } from "../logoAssets";
+import { resolvePdfSchoolHeader } from "./pdfHeaderHelper";
 import { getAllTimes } from "../../../Utils/auth";
 import {
   questions,
@@ -127,20 +127,23 @@ const TableRow = ({
 );
 
 // ── Reusable page header ──────────────────────────────
-const PageHeader = ({ title, pageNum, totalPages }) => (
-  <>
-    <View style={styles.headerSection}>
-      <Image src={LOGO_BASE64} style={styles.logo} />
-      <Image src={BANNER_BASE64} style={styles.logoBanner} />
-    </View>
-    <View style={styles.title}>
-      <Text>{title}</Text>
-    </View>
-    <Text style={styles.pageNumber}>
-      Page {pageNum} of {totalPages}
-    </Text>
-  </>
-);
+const PageHeader = ({ title, pageNum, totalPages }) => {
+  const { showCrest, logoSrc, bannerSrc } = resolvePdfSchoolHeader();
+  return (
+    <>
+      <View style={styles.headerSection}>
+        {showCrest && logoSrc ? <Image src={logoSrc} style={styles.logo} /> : null}
+        {bannerSrc ? <Image src={bannerSrc} style={styles.logoBanner} /> : null}
+      </View>
+      <View style={styles.title}>
+        <Text>{title}</Text>
+      </View>
+      <Text style={styles.pageNumber}>
+        Page {pageNum} of {totalPages}
+      </Text>
+    </>
+  );
+};
 
 // ── Column header row ─────────────────────────────────
 const ColumnHeaders = () => (

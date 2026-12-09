@@ -28,6 +28,7 @@ import { getUserId, getUserRoleTag } from "../../../Utils/auth";
 import { UserRole } from "../../../config/config";
 import { CreateActivityApi } from "../../../redux/Activity/activitySlice";
 import ChoiceScaleSelector from "../../../Components/Forms/ChoiceScaleSelector";
+import SchoolFormHeader from "../../../Components/Forms/SchoolFormHeader";
 
 const { Option } = Select;
 
@@ -668,6 +669,7 @@ const NoteBookDetails = () => {
   return (
     <Box p={{ base: 4, md: 8 }} minH="80vh" bg="transparent">
       <Box maxW="1200px" mx="auto">
+        <SchoolFormHeader className="mb-6" />
         <Box
           mb={8}
           bg="white"

@@ -7,7 +7,7 @@ import {
   StyleSheet,
   Image,
 } from "@react-pdf/renderer";
-import { LOGO_BASE64, BANNER_BASE64 } from "../Reports/logoAssets";
+import { resolvePdfSchoolHeader } from "../Reports/Documents/pdfHeaderHelper";
 import { PDF_FONT } from "../Reports/pdfFonts";
 
 const C = {
@@ -222,19 +222,21 @@ const s = StyleSheet.create({
   },
 });
 
-export const BestPracticeTemplateDoc = () => (
-  <Document
-    title="DLF Best Practice Documentation Template"
-    author="DLF Public School"
-    subject="Pedagogical Best Practice Documentation Form"
-  >
-    {/* Page 1: Overview, Objectives, and Curriculum Alignment */}
-    <Page size="A4" style={s.page}>
-      <View style={s.header}>
-        <View style={s.headerLeft}>
-          {LOGO_BASE64 ? <Image src={LOGO_BASE64} style={s.logo} /> : null}
-          {BANNER_BASE64 ? <Image src={BANNER_BASE64} style={s.logoBanner} /> : null}
-        </View>
+export const BestPracticeTemplateDoc = () => {
+  const { showCrest, logoSrc, bannerSrc, schoolTitle } = resolvePdfSchoolHeader();
+  return (
+    <Document
+      title="DLF Best Practice Documentation Template"
+      author={schoolTitle}
+      subject="Pedagogical Best Practice Documentation Form"
+    >
+      {/* Page 1: Overview, Objectives, and Curriculum Alignment */}
+      <Page size="A4" style={s.page}>
+        <View style={s.header}>
+          <View style={s.headerLeft}>
+            {showCrest && logoSrc ? <Image src={logoSrc} style={s.logo} /> : null}
+            {bannerSrc ? <Image src={bannerSrc} style={s.logoBanner} /> : null}
+          </View>
         <View style={s.headerRight}>
           <Text style={s.docTitle}>Best Practice Documentation</Text>
           <Text style={s.docSub}>
@@ -323,7 +325,7 @@ export const BestPracticeTemplateDoc = () => (
       </View>
 
       <View style={s.footer}>
-        <Text style={s.footerText}>DLF Public School — Pedagogical Best Practices Repository</Text>
+        <Text style={s.footerText}>{schoolTitle} — Pedagogical Best Practices Repository</Text>
         <Text style={s.footerText}>Page 1 of 3</Text>
       </View>
     </Page>
@@ -441,7 +443,7 @@ export const BestPracticeTemplateDoc = () => (
       </View>
 
       <View style={s.footer}>
-        <Text style={s.footerText}>DLF Public School — Pedagogical Best Practices Repository</Text>
+        <Text style={s.footerText}>{schoolTitle} — Pedagogical Best Practices Repository</Text>
         <Text style={s.footerText}>Page 2 of 3</Text>
       </View>
     </Page>
@@ -561,11 +563,12 @@ export const BestPracticeTemplateDoc = () => (
       </View>
 
       <View style={s.footer}>
-        <Text style={s.footerText}>DLF Public School — Pedagogical Best Practices Repository</Text>
+        <Text style={s.footerText}>{schoolTitle} — Pedagogical Best Practices Repository</Text>
         <Text style={s.footerText}>Page 3 of 3</Text>
       </View>
     </Page>
   </Document>
-);
+  );
+};
 
 export default BestPracticeTemplateDoc;

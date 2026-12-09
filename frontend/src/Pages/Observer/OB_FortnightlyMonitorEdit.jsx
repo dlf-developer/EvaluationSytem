@@ -24,6 +24,7 @@ import {
   questionsOld,
   cutoffDate,
 } from "../../Components/normalData";
+import SchoolFormHeader from "../../Components/Forms/SchoolFormHeader";
 import { calculateScorenew } from "../../Utils/calculateScore";
 import ModernRadioGroup from "../../Components/ModernRadioGroup";
 
@@ -136,6 +137,7 @@ function OB_FortnightlyMonitorEdit() {
   return (
     <Box p={{ base: 4, md: 8 }} minH="calc(100vh - 72px)" bg="gray.50">
       <Box maxW="1200px" mx="auto">
+        <SchoolFormHeader className="mb-6" />
         {isLoading ? (
           <Flex justify="center" align="center" h="400px">
             <Spin size="large" />

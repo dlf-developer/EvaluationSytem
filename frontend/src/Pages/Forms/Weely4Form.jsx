@@ -18,6 +18,7 @@ import { MinusCircleOutlined, PlusOutlined, EditOutlined, SaveOutlined } from ".
 import { CreateActivityApi } from "../../redux/Activity/activitySlice";
 import CommonStepper from "../../Components/CommonStepper";
 import ChoiceScaleSelector from "../../Components/Forms/ChoiceScaleSelector";
+import SchoolFormHeader from "../../Components/Forms/SchoolFormHeader";
 
 const QUESTIONS = [
   "I have completed last week's plan.",
@@ -644,6 +645,7 @@ function Weekly4Form() {
   return (
     <Box p={{ base: 4, md: 8 }} minH="calc(100vh - 72px)" bg="gray.50">
       <Box maxW="1200px" mx="auto">
+        <SchoolFormHeader className="mb-6" />
         <Box mb={6}>
           <Heading size="lg" color="gray.800" mb={1}>
             Learning Progress Checklist (Weekly 4)

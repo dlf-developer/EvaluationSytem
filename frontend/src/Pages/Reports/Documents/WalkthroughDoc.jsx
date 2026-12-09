@@ -8,89 +8,105 @@ import {
   Image,
 } from "@react-pdf/renderer";
 
-import { LOGO_BASE64, BANNER_BASE64 } from "../logoAssets";
+import { resolvePdfSchoolHeader } from "./pdfHeaderHelper";
 import { getAllTimes } from "../../../Utils/auth";
 import { PDF_FONT } from "../pdfFonts"; // registers NotoSansDevanagari (Hindi + Latin)
 import { WALKTHROUGH_QUESTIONS } from "../../Forms/FormInside/walkthroughQuestions";
 
+const safeText = (val, fallback = "—") => {
+  if (val === null || val === undefined || val === "") return fallback;
+  if (typeof val === "object") {
+    return val.name || val.className || val.label || val.title || fallback;
+  }
+  return String(val);
+};
+
 function WalkthroughDoc({ data }) {
-  const RenderData = ({ keyName, keylenght }) => (
-    <>
-      {data?.[keyName]?.map((item, index) => (
-        <View key={item?._id || index} style={{ flexDirection: "row" }}>
-          <View
-            style={{
-              borderRightWidth: 1,
-              borderBottom: index + keylenght === 12 ? 0 : 1,
-              padding: 5,
-              width: "10%",
-            }}
-          >
-            <Text style={styles.Question}>{index + keylenght}</Text>
-          </View>
+  const { showCrest, logoSrc, bannerSrc } = resolvePdfSchoolHeader();
 
-          <View
-            style={{
-              borderRightWidth: 1,
-              padding: 6,
-              borderBottom: index + keylenght === 12 ? 0 : 1,
-              width: "70%",
-            }}
-          >
-            <Text style={styles.Question}>
-              {item?.question || WALKTHROUGH_QUESTIONS[keyName]?.[index] || ""}
-            </Text>
-          </View>
+  const RenderData = ({ keyName, keylenght }) => {
+    const rows = Array.isArray(data?.[keyName]) ? data[keyName] : [];
+    return (
+      <>
+        {rows.map((item, index) => (
+          <View key={item?._id || index} style={{ flexDirection: "row" }}>
+            <View
+              style={{
+                borderRightWidth: 1,
+                borderBottomWidth: index + keylenght === 12 ? 0 : 1,
+                padding: 5,
+                width: "10%",
+              }}
+            >
+              <Text style={styles.Question}>{index + keylenght}</Text>
+            </View>
 
-          <View
-            style={{
-              padding: 5,
-              borderBottom: index + keylenght === 12 ? 0 : 1,
-              width: "20%",
-            }}
-          >
-            <Text style={styles.boldText}>{item?.answer}</Text>
-          </View>
-        </View>
-      ))}
-    </>
-  );
+            <View
+              style={{
+                borderRightWidth: 1,
+                padding: 6,
+                borderBottomWidth: index + keylenght === 12 ? 0 : 1,
+                width: "70%",
+              }}
+            >
+              <Text style={styles.Question}>
+                {safeText(item?.question, WALKTHROUGH_QUESTIONS[keyName]?.[index] || `Criterion ${index + keylenght}`)}
+              </Text>
+            </View>
 
-  const RenderFeedbackQuestion = ({ keyName }) => (
-    <View style={{ flexDirection: "row", flexWrap: "wrap", borderTopWidth: 1 }}>
-      {data?.[keyName]?.map((item, index) => (
-        <React.Fragment key={index}>
-          <View
-            style={{
-              borderRightWidth: 1,
-              borderBottomWidth: 1,
-              padding: 5,
-              width: "20%",
-              minHeight: 120,
-            }}
-          >
-            <Text style={styles.boldText}>{index + 1}</Text>
+            <View
+              style={{
+                padding: 5,
+                borderBottomWidth: index + keylenght === 12 ? 0 : 1,
+                width: "20%",
+              }}
+            >
+              <Text style={styles.boldText}>{safeText(item?.answer)}</Text>
+            </View>
           </View>
+        ))}
+      </>
+    );
+  };
 
-          <View
-            style={{
-              borderBottomWidth: 1,
-              padding: 5,
-              width: "80%",
-            }}
-          >
-            <Text style={styles.Question}>
-              {item?.question || WALKTHROUGH_QUESTIONS[keyName]?.[index] || ""}
-            </Text>
+  const RenderFeedbackQuestion = ({ keyName }) => {
+    const rows = Array.isArray(data?.[keyName]) ? data[keyName] : [];
+    return (
+      <View style={{ flexDirection: "row", flexWrap: "wrap", borderTopWidth: 1 }}>
+        {rows.map((item, index) => (
+          <React.Fragment key={index}>
+            <View
+              style={{
+                borderRightWidth: 1,
+                borderBottomWidth: 1,
+                padding: 5,
+                width: "20%",
+                minHeight: 120,
+              }}
+            >
+              <Text style={styles.boldText}>{index + 1}</Text>
+            </View>
 
-            <Text style={[styles.boldText, { marginTop: 6 }]}>
-              {item?.answer}
-            </Text>
-          </View>
-        </React.Fragment>
-      ))}
-    </View>
-  );
+            <View
+              style={{
+                borderBottomWidth: 1,
+                padding: 5,
+                width: "80%",
+              }}
+            >
+              <Text style={styles.Question}>
+                {safeText(item?.question, WALKTHROUGH_QUESTIONS[keyName]?.[index] || `Prompt #${index + 1}`)}
+              </Text>
+
+              <Text style={[styles.boldText, { marginTop: 6 }]}>
+                {safeText(item?.answer)}
+              </Text>
+            </View>
+          </React.Fragment>
+        ))}
+      </View>
+    );
+  };
 
   return (
     <Document>
@@ -98,8 +114,8 @@ function WalkthroughDoc({ data }) {
       <Page size="A4" style={styles.page}>
         <View style={styles.container}>
           <View style={styles.section}>
-            <Image src={LOGO_BASE64} style={styles.logo} />
-            <Image src={BANNER_BASE64} style={styles.logoBanner} />
+            {showCrest && logoSrc ? <Image src={logoSrc} style={styles.logo} /> : null}
+            {bannerSrc ? <Image src={bannerSrc} style={styles.logoBanner} /> : null}
           </View>
 
           <View style={styles.centered}>
@@ -113,21 +129,21 @@ function WalkthroughDoc({ data }) {
             {[
               {
                 question: "Name of Observer",
-                ans: data?.createdBy?.name,
+                ans: safeText(data?.createdBy),
               },
               {
                 question: "Name of the Teacher",
-                ans: data?.grenralDetails?.NameoftheVisitingTeacher?.name,
+                ans: safeText(data?.grenralDetails?.NameoftheVisitingTeacher),
               },
               {
                 question: "Date",
-                ans: getAllTimes(data?.grenralDetails?.DateOfObservation)
-                  ?.formattedDate2,
+                ans: data?.grenralDetails?.DateOfObservation
+                  ? getAllTimes(data.grenralDetails.DateOfObservation)?.formattedDate2 || "—"
+                  : "—",
               },
-              { question: "Class", ans: data?.grenralDetails?.className },
-              { question: "Subject", ans: data?.grenralDetails?.Subject },
-              { question: "Section", ans: data?.grenralDetails?.Section },
-              // { question: "Topic", ans: data?.grenralDetails?.Topic },
+              { question: "Class", ans: safeText(data?.grenralDetails?.className) },
+              { question: "Subject", ans: safeText(data?.grenralDetails?.Subject) },
+              { question: "Section", ans: safeText(data?.grenralDetails?.Section) },
             ].map((item, index) => (
               <View key={index} style={{ width: "50%", marginBottom: 8 }}>
                 <Text style={styles.Question}>

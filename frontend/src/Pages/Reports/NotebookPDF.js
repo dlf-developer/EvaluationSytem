@@ -3,6 +3,7 @@ import { useDispatch, useSelector } from "react-redux";
 import { useParams, useNavigate } from "react-router-dom";
 import { Button, Spin, Table, Tag, TextArea, message } from "../../Components/UI";
 import { DownloadOutlined } from "../../Components/UI/Icons";
+import SchoolFormHeader from "../../Components/Forms/SchoolFormHeader";
 import {
   Box,
   Flex,
@@ -15,12 +16,12 @@ import {
   HStack,
 } from "@chakra-ui/react";
 import ReactPDF from "@react-pdf/renderer";
-import { LOGO_BASE64, BANNER_BASE64 } from "./logoAssets";
 import { GetNoteBookForm, EditNoteBook } from "../../redux/Form/noteBookSlice";
 import NoteBookDoc from "./Documents/NoteBookDoc";
 import { getAllTimes, getUserId } from "../../Utils/auth";
 import DynamicScroreThree from "../../Components/DynamicScroreThree";
 import { recordFileDownloadAudit } from "../../Utils/auditLogger";
+import { normalizeNotebookSectionRows } from "../Forms/FormInside/notebookQuestions";
 import { Edit3, Check, MessageSquare } from "lucide-react";
 
 const TableCard = React.memo(({ title, dataSource = [] }) => (
@@ -219,30 +220,7 @@ function NotebookPDF() {
           borderWidth="1px"
           borderColor="gray.100"
         >
-          <Flex
-            justify="center"
-            gap={8}
-            mb={8}
-            align="center"
-            p={6}
-            borderRadius="xl"
-            bg="gray.50"
-            borderWidth="1px"
-            borderColor="gray.200"
-          >
-            <Image
-              src={LOGO_BASE64}
-              w={{ base: "100px", md: "100px" }}
-              h="auto"
-              alt="Logo"
-            />
-            <Image
-              src={BANNER_BASE64}
-              w={{ base: "200px", md: "400px" }}
-              h="auto"
-              alt="Banner"
-            />
-          </Flex>
+          <SchoolFormHeader className="mb-8" />
 
           <Box mb={8}>
             <Heading size="md" color="gray.800" mb={4}>
@@ -429,7 +407,10 @@ function NotebookPDF() {
                   <TableCard
                     key={`t-${index}`}
                     title={sec.title}
-                    dataSource={formDataList?.TeacherForm?.[sec.field] || []}
+                    dataSource={normalizeNotebookSectionRows(
+                      sec.field,
+                      formDataList?.TeacherForm?.[sec.field]
+                    )}
                   />
                 ))}
               </VStack>
@@ -451,7 +432,10 @@ function NotebookPDF() {
                   <TableCard
                     key={`o-${index}`}
                     title={sec.title}
-                    dataSource={formDataList?.ObserverForm?.[sec.field] || []}
+                    dataSource={normalizeNotebookSectionRows(
+                      sec.field,
+                      formDataList?.ObserverForm?.[sec.field]
+                    )}
                   />
                 ))}
               </VStack>

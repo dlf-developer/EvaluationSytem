@@ -1,10 +1,11 @@
 import { Document, Image, Page, StyleSheet, Text, View } from '@react-pdf/renderer';
 import React from 'react';
-import { LOGO_BASE64, BANNER_BASE64 } from '../logoAssets';
+import { resolvePdfSchoolHeader } from './pdfHeaderHelper';
 import { getAllTimes } from '../../../Utils/auth';
 import { PDF_FONT } from '../pdfFonts'; // registers NotoSansDevanagari (Hindi + Latin)
 
 function NoteBookDoc({ data }) {
+    const { showCrest, logoSrc, bannerSrc } = resolvePdfSchoolHeader();
 
     const Question = {
         maintenanceOfNotebooks: [
@@ -66,8 +67,8 @@ function NoteBookDoc({ data }) {
                 <View style={styles.container}>
                     {/* Header Section */}
                     <View style={styles.headerSection}>
-                        <Image src={LOGO_BASE64} style={styles.logo} />
-                        <Image src={BANNER_BASE64} style={styles.logoBanner} />
+                        {showCrest && logoSrc ? <Image src={logoSrc} style={styles.logo} /> : null}
+                        {bannerSrc ? <Image src={bannerSrc} style={styles.logoBanner} /> : null}
                     </View>
 
                     {/* Section One */}
@@ -145,8 +146,8 @@ function NoteBookDoc({ data }) {
 
 
                 <View style={styles.headerSection}>
-                        <Image src={LOGO_BASE64} style={styles.logo} />
-                        <Image src={BANNER_BASE64} style={styles.logoBanner} />
+                        {showCrest && logoSrc ? <Image src={logoSrc} style={styles.logo} /> : null}
+                        {bannerSrc ? <Image src={bannerSrc} style={styles.logoBanner} /> : null}
                     </View>
 
                     {/* Section One */}

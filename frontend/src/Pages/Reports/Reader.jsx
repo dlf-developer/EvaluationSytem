@@ -6,8 +6,8 @@ import { useNavigate, useParams } from "react-router-dom";
 import { GetSingleFormsOne } from "../../redux/Form/fortnightlySlice";
 import { Button, Spin, Table, Tag } from "../../Components/UI";
 import { DownloadOutlined } from "../../Components/UI/Icons";
-import { Box, Flex, Heading, Image } from "@chakra-ui/react";
-import { LOGO_BASE64, BANNER_BASE64 } from "./logoAssets";
+import SchoolFormHeader from "../../Components/Forms/SchoolFormHeader";
+import { Box, Flex, Heading, Text } from "@chakra-ui/react";
 import {
   questions,
   questionsOld,
@@ -124,31 +124,7 @@ function Reader() {
           </Flex>
         )}
 
-        <Flex
-          justify="center"
-          gap={8}
-          mb={8}
-          align="center"
-          bg="white"
-          p={6}
-          borderRadius="2xl"
-          boxShadow="sm"
-          borderWidth="1px"
-          borderColor="gray.100"
-        >
-          <Image
-            src={LOGO_BASE64}
-            w={{ base: "150px", sm: "100px" }}
-            h="auto"
-            alt="Logo"
-          />
-          <Image
-            src={BANNER_BASE64}
-            w={{ base: "150px", sm: "300px" }}
-            h="auto"
-            alt="Logo Banner"
-          />
-        </Flex>
+        <SchoolFormHeader className="mb-8" />
 
         <Box
           bg="white"

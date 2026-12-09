@@ -22,6 +22,7 @@ import {
 import moment from "moment";
 import { WALKTHROUGH_QUESTIONS } from "../Forms/FormInside/walkthroughQuestions";
 import ChoiceScaleSelector from "../../Components/Forms/ChoiceScaleSelector";
+import SchoolFormHeader from "../../Components/Forms/SchoolFormHeader";
 
 const { Option } = Select;
 const { TextArea } = Input;
@@ -438,6 +439,7 @@ function OB_WalkthroughEdit() {
   return (
     <Box p={{ base: 4, md: 8 }} minH="calc(100vh - 72px)" bg="gray.50">
       <Box maxW="1000px" mx="auto">
+        <SchoolFormHeader className="mb-6" />
         <Box
           mb={8}
           bg="white"

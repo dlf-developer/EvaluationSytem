@@ -18,6 +18,8 @@ import {
 import { getUserId } from "../../../Utils/auth";
 import { CreateActivityApi } from "../../../redux/Activity/activitySlice";
 import ChoiceScaleSelector from "../../../Components/Forms/ChoiceScaleSelector";
+import { enrichNotebookPayloadWithQuestions } from "./notebookQuestions";
+import SchoolFormHeader from "../../../Components/Forms/SchoolFormHeader";
 import {
   BookOpen,
   BookCheck,
@@ -195,7 +197,7 @@ function ObserverNotebook() {
     setSubmitting(true);
     try {
       const payload = {
-        data: values,
+        data: enrichNotebookPayloadWithQuestions(values),
         id: FormId,
       };
       const response = await dispatch(ObserverNotebookComplete(payload));
@@ -443,6 +445,7 @@ function ObserverNotebook() {
   return (
     <Box p={{ base: 4, md: 8 }} minH="80vh" bg="gray.50">
       <Box maxW="1200px" mx="auto">
+        <SchoolFormHeader className="mb-6" />
         {isLoading && (
           <Flex justify="center" align="center" minH="50vh">
             <Spin size="large" />

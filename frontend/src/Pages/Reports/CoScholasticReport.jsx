@@ -5,10 +5,11 @@ import { useNavigate, useParams } from "react-router-dom";
 import { GetCoScholasticForm } from "../../redux/Form/coScholasticSlice";
 import { getAllTimes, getUserId } from "../../Utils/auth";
 import { Box, Flex, Heading, Text, VStack, SimpleGrid, Button, Badge } from "@chakra-ui/react";
-import { Spin } from "../../Components/UI";
+import { Spin, message } from "../../Components/UI";
 import { DownloadOutlined } from "../../Components/UI/Icons";
 import { recordFileDownloadAudit } from "../../Utils/auditLogger";
 import CoScholasticDoc from "./Documents/CoScholasticDoc";
+import SchoolFormHeader from "../../Components/Forms/SchoolFormHeader";
 
 function CoScholasticReport() {
   const dispatch = useDispatch();
@@ -26,7 +27,7 @@ function CoScholasticReport() {
   }, [dispatch, FormId]);
 
   const handleDownloadPDF = async () => {
-    if (!formDataList) return;
+    if (!formDataList?._id || isDownloading) return;
     setIsDownloading(true);
     try {
       const blob = await ReactPDF.pdf(<CoScholasticDoc data={formDataList} />).toBlob();
@@ -35,7 +36,9 @@ function CoScholasticReport() {
       link.href = url;
       const fileName = `Co-Scholastic-Report-${FormId || "report"}.pdf`;
       link.download = fileName;
+      document.body.appendChild(link);
       link.click();
+      document.body.removeChild(link);
       URL.revokeObjectURL(url);
 
       recordFileDownloadAudit({
@@ -46,6 +49,9 @@ function CoScholasticReport() {
       });
     } catch (err) {
       console.error("PDF download failed:", err);
+      message.error(
+        err?.message || "Failed to download Classroom Observation PDF. Please try again."
+      );
     } finally {
       setIsDownloading(false);
     }
@@ -83,13 +89,15 @@ function CoScholasticReport() {
             size="md"
             borderRadius="xl"
             isLoading={isDownloading}
-            loadingText="Generating PDF…"
+            isDisabled={isLoading || !formDataList?._id || isDownloading}
+            loadingText="Generating PDF..."
             onClick={handleDownloadPDF}
             px={6}
           >
             Download PDF
           </Button>
         </Flex>
+        <SchoolFormHeader className="mb-6" />
         {isLoading && (
           <Flex
             justify="center"

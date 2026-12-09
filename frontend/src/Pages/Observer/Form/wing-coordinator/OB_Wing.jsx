@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import Fillter_Wing from "./Fillter_Wing";
 import { getAllTimes } from "../../../../Utils/auth";
+import SchoolFormHeader from "../../../../Components/Forms/SchoolFormHeader";
 import {
   GetSingleWingFrom,
   updateWingForm,
@@ -1613,6 +1614,7 @@ function OB_Wing() {
 
   return (
     <Box p={{ base: 4, md: 8 }} minH="calc(100vh - 72px)">
+      <SchoolFormHeader className="mb-6" />
       {/* ── Page Header ── */}
       <Flex
         justify="space-between"

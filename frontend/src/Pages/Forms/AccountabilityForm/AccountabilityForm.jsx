@@ -14,6 +14,7 @@ import Step1BasicDetails from "./Step1_BasicDetails";
 import Step2TeacherScores from "./Step2_TeacherScores";
 import Step3ClassResults from "./Step3_ClassResults";
 import Step4Summary from "./Step4_Summary";
+import SchoolFormHeader from "../../../Components/Forms/SchoolFormHeader";
 
 function AccountabilityForm() {
   const { id } = useParams();
@@ -230,6 +231,7 @@ function AccountabilityForm() {
   return (
     <Box p={{ base: 4, md: 8 }} minH="calc(100vh - 72px)">
       <Box maxW="1200px" mx="auto">
+        <SchoolFormHeader className="mb-6" />
         
         {/* Header outside the card */}
         <Flex justify="space-between" align="center" mb={6} flexWrap="wrap" gap={4}>

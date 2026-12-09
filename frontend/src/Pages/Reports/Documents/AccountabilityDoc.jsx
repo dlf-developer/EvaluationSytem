@@ -7,7 +7,7 @@ import {
   StyleSheet,
   Image,
 } from "@react-pdf/renderer";
-import { LOGO_BASE64, BANNER_BASE64 } from "../logoAssets";
+import { resolvePdfSchoolHeader } from "./pdfHeaderHelper";
 import { getAllTimes } from "../../../Utils/auth";
 import { PDF_FONT } from "../pdfFonts"; // registers NotoSansDevanagari (Hindi + Latin)
 
@@ -30,25 +30,25 @@ const s = StyleSheet.create({
   header: { flexDirection: "row", alignItems: "center", justifyContent: "center", marginBottom: 6, paddingBottom: 6, borderBottomWidth: 1, borderBottomColor: C.border },
   logo: { width: 40, height: 48 },
   logoBanner: { width: 150, height: 38, marginLeft: 10 },
-  reportTitle: { fontSize: 11, fontWeight: 600, color: C.primary, textAlign: "center", marginBottom: 2 },
+  reportTitle: { fontSize: 11, fontWeight: "bold", color: C.primary, textAlign: "center", marginBottom: 2 },
 
   // Meta
   metaGrid: { flexDirection: "row", flexWrap: "wrap", marginBottom: 8, marginTop: 3 },
   metaItem: { width: "50%", paddingVertical: 2, paddingHorizontal: 3 },
   metaLabel: { fontSize: 6, color: C.gray, marginBottom: 1, textTransform: "uppercase" },
-  metaValue: { fontSize: 8, fontWeight: 600, color: C.text },
+  metaValue: { fontSize: 8, fontWeight: "bold", color: C.text },
 
   // Section heading
-  sectionHead: { backgroundColor: C.primary, color: C.white, padding: 4, fontSize: 9, fontWeight: 600, marginTop: 6, marginBottom: 3 },
-  sectionSubHead: { backgroundColor: C.primaryLight, color: C.primary, padding: 3, fontSize: 8, fontWeight: 600, marginTop: 4, marginBottom: 2 },
+  sectionHead: { backgroundColor: C.primary, color: C.white, padding: 4, fontSize: 9, fontWeight: "bold", marginTop: 6, marginBottom: 3 },
+  sectionSubHead: { backgroundColor: C.primaryLight, color: C.primary, padding: 3, fontSize: 8, fontWeight: "bold", marginTop: 4, marginBottom: 2 },
 
   // Table
   table: { borderWidth: 1, borderColor: C.border, marginBottom: 8 },
   tableRow: { flexDirection: "row", borderBottomWidth: 1, borderBottomColor: C.border },
   tableRowLast: { flexDirection: "row" },
-  th: { backgroundColor: C.lightGray, padding: 3, fontWeight: 600, fontSize: 6, color: C.text, borderRightWidth: 1, borderRightColor: C.border },
+  th: { backgroundColor: C.lightGray, padding: 3, fontWeight: "bold", fontSize: 6, color: C.text, borderRightWidth: 1, borderRightColor: C.border },
   td: { padding: 3, fontSize: 6, color: C.text, borderRightWidth: 1, borderRightColor: C.border },
-  thLast: { backgroundColor: C.lightGray, padding: 3, fontWeight: 600, fontSize: 6, color: C.text },
+  thLast: { backgroundColor: C.lightGray, padding: 3, fontWeight: "bold", fontSize: 6, color: C.text },
   tdLast: { padding: 3, fontSize: 6, color: C.text },
 
   // Custom widths for Teacher Scores table
@@ -57,28 +57,31 @@ const s = StyleSheet.create({
 
   // Feedback
   qBox: { marginBottom: 4, paddingBottom: 4, borderBottomWidth: 1, borderBottomColor: C.border },
-  qLabel: { fontSize: 7, color: C.gray, marginBottom: 2, fontWeight: 600 },
+  qLabel: { fontSize: 7, color: C.gray, marginBottom: 2, fontWeight: "bold" },
   qAnswer: { fontSize: 8, color: C.text },
 
   // Signatures
   signatureContainer: { flexDirection: "row", justifyContent: "space-between", marginTop: 40 },
   signatureBox: { width: "30%", alignItems: "center" },
   signatureLine: { borderTopWidth: 1, borderTopColor: C.text, width: "100%", marginBottom: 4 },
-  signatureText: { fontSize: 8, fontWeight: 600 },
+  signatureText: { fontSize: 8, fontWeight: "bold" },
 });
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 const fmt = (d) => getAllTimes(d)?.formattedDate2 ?? "—";
 
-const PageHeader = ({ title }) => (
-  <View>
-    <View style={s.header}>
-      <Image src={LOGO_BASE64} style={s.logo} />
-      <Image src={BANNER_BASE64} style={s.logoBanner} />
+const PageHeader = ({ title }) => {
+  const { showCrest, logoSrc, bannerSrc } = resolvePdfSchoolHeader();
+  return (
+    <View>
+      <View style={s.header}>
+        {showCrest && logoSrc ? <Image src={logoSrc} style={s.logo} /> : null}
+        {bannerSrc ? <Image src={bannerSrc} style={s.logoBanner} /> : null}
+      </View>
+      <Text style={s.reportTitle}>{title}</Text>
     </View>
-    <Text style={s.reportTitle}>{title}</Text>
-  </View>
-);
+  );
+};
 
 const MetaRow = ({ label, value }) => (
   <View style={s.metaItem}>
@@ -174,7 +177,7 @@ const AccountabilityDoc = ({ data }) => {
                 <View style={[s.td, s.colScore]}><Text>{annualNA ? "N/A" : (ts.annualReducedTo10 || 0)}</Text></View>
                 <View style={[s.td, s.colScore]}><Text>{ts.microTeaching_na ? "N/A" : (ts.microTeaching || 0)}</Text></View>
                 <View style={[s.td, s.colScore]}>
-                  <Text style={{ color: calculatedPct < 50 ? C.danger : C.success, fontWeight: 600 }}>
+                  <Text style={{ color: calculatedPct < 50 ? C.danger : C.success, fontWeight: "bold" }}>
                     {calculatedTotal}
                   </Text>
                 </View>

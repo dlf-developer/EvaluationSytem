@@ -12,13 +12,13 @@ import {
   Badge, Divider, SimpleGrid, Button, Tabs, TabList,
   Tab, TabPanels, TabPanel, Stat, StatLabel, StatNumber,
 } from "@chakra-ui/react";
-import { LOGO_BASE64, BANNER_BASE64 } from "./logoAssets";
 import WingCoordinatorDoc from "./Documents/WingCoordinatorDoc";
 import { mergeReportWithAttachments } from "../../Utils/pdfMerger";
 import { getAllTimes, getUserId } from "../../Utils/auth";
 import { getForm1Score as form1Score } from "../../Utils/calculateScore";
 import { normalizeFeedbackEntries } from "../../Utils/feedbackHelpers";
 import { recordFileDownloadAudit, recordViewAudit } from "../../Utils/auditLogger";
+import SchoolFormHeader from "../../Components/Forms/SchoolFormHeader";
 
 // ── score helpers ─────────────────────────────────────────────────────────────
 const f2SectionScore = (items = []) => {
@@ -424,10 +424,7 @@ function WingCoordinatorReport() {
         ) : (
           <>
             {/* Logo banner */}
-            <Flex justify="center" align="center" gap={6} bg="white" p={5} borderRadius="2xl" boxShadow="sm" borderWidth="1px" borderColor="gray.100" mb={6}>
-              <Image src={LOGO_BASE64} h="70px" w="auto" alt="Logo" />
-              <Image src={BANNER_BASE64} h="50px" w="auto" alt="Banner" />
-            </Flex>
+            <SchoolFormHeader className="mb-6" />
 
             {/* Summary stats */}
             <SimpleGrid columns={{ base: 2, md: 4 }} spacing={4} mb={6}>

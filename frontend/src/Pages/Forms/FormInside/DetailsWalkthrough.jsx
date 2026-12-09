@@ -35,6 +35,7 @@ import "./DetailsWalkthrough.css";
 import { CreateActivityApi } from "../../../redux/Activity/activitySlice";
 import moment from "moment";
 import RubricScaleSelector, { RUBRIC_LEVELS } from "../../../Components/Forms/RubricScaleSelector";
+import SchoolFormHeader from "../../../Components/Forms/SchoolFormHeader";
 import { Check, Sparkles } from "lucide-react";
 import { WALKTHROUGH_QUESTIONS } from "./walkthroughQuestions";
 
@@ -900,6 +901,7 @@ function DetailsWalkthrough() {
   return (
     <Box px={{ base: 4, md: 8 }} py={6} minH="80vh" bg="transparent">
       <Box maxW="1280px" mx="auto">
+        <SchoolFormHeader className="mb-6" />
         {/* Page header */}
         <Box mb={6}>
           <Heading size="lg" color="brand.secondary" fontWeight="800" mb={1}>

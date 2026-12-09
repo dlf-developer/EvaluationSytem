@@ -2,6 +2,7 @@ import React, { useEffect, useState, useCallback } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useParams } from "react-router-dom";
 import { Button, message, Spin, Table, Tag } from "../../Components/UI";
+import SchoolFormHeader from "../../Components/Forms/SchoolFormHeader";
 import {
   Box,
   Flex,
@@ -12,10 +13,7 @@ import {
   SimpleGrid,
   Divider,
   Textarea,
-  Image,
 } from "@chakra-ui/react";
-import Logo from "../Reports/Imgs/Logo.png";
-import LogoBanner from "../Reports/Imgs/image.png";
 import {
   GetNoteBookForm,
   updateTeacherReflationFeedback,
@@ -24,6 +22,7 @@ import { getAllTimes, getUserId } from "../../Utils/auth";
 import { useNavigate } from "react-router-dom";
 import { CreateActivityApi } from "../../redux/Activity/activitySlice";
 import DynamicScroreThree from "../../Components/DynamicScroreThree";
+import { normalizeNotebookSectionRows } from "../Forms/FormInside/notebookQuestions";
 
 /* ── Shared table card — identical to NotebookPDF ── */
 const TableCard = React.memo(({ title, dataSource = [] }) => (
@@ -181,31 +180,8 @@ function NotebookComplete() {
           borderWidth="1px"
           borderColor="gray.100"
         >
-          {/* Logo header — identical to NotebookPDF */}
-          <Flex
-            justify="center"
-            gap={8}
-            mb={8}
-            align="center"
-            p={6}
-            borderRadius="xl"
-            bg="gray.50"
-            borderWidth="1px"
-            borderColor="gray.200"
-          >
-            <Image
-              src={Logo}
-              w={{ base: "100px", md: "100px" }}
-              h="auto"
-              alt="Logo"
-            />
-            <Image
-              src={LogoBanner}
-              w={{ base: "200px", md: "400px" }}
-              h="auto"
-              alt="Banner"
-            />
-          </Flex>
+          {/* Logo header */}
+          <SchoolFormHeader className="mb-8" />
 
           {/* ── General Details ── */}
           <Box mb={8}>
@@ -392,7 +368,10 @@ function NotebookComplete() {
                   <TableCard
                     key={`t-${index}`}
                     title={sec.title}
-                    dataSource={formDataList?.TeacherForm?.[sec.field] || []}
+                    dataSource={normalizeNotebookSectionRows(
+                      sec.field,
+                      formDataList?.TeacherForm?.[sec.field]
+                    )}
                   />
                 ))}
               </VStack>
@@ -414,7 +393,10 @@ function NotebookComplete() {
                   <TableCard
                     key={`o-${index}`}
                     title={sec.title}
-                    dataSource={formDataList?.ObserverForm?.[sec.field] || []}
+                    dataSource={normalizeNotebookSectionRows(
+                      sec.field,
+                      formDataList?.ObserverForm?.[sec.field]
+                    )}
                   />
                 ))}
               </VStack>

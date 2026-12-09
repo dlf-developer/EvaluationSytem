@@ -21,6 +21,7 @@ import {
   Space,
 } from "../../../Components/UI";
 import { SaveOutlined } from "../../../Components/UI/Icons";
+import SchoolFormHeader from "../../../Components/Forms/SchoolFormHeader";
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate, useParams } from "react-router-dom";
 import moment from "moment";
@@ -895,6 +896,7 @@ function CoScholasticDetails() {
   return (
     <Box px={{ base: 4, md: 8 }} py={6} minH="80vh" bg="transparent">
       <Box maxW="1280px" mx="auto">
+        <SchoolFormHeader className="mb-6" />
         {/* Page header */}
         <Box mb={6}>
           <Heading size="lg" color="brand.secondary" fontWeight="800" mb={1}>

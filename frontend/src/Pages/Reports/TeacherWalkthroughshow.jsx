@@ -22,7 +22,7 @@ function TeacherWalkthroughshow() {
   const [form] = Form.useForm();
   const Fectch = async () => {
     const data = await dispatch(GetWalkThroughForm(FormId));
-    const { isTeacherCompletes } = data?.payload;
+    const { isTeacherCompletes } = data?.payload || {};
     if (isTeacherCompletes) {
       navigate(`/classroom-walkthrough/report/${FormId}`);
     } else {
@@ -173,7 +173,9 @@ function TeacherWalkthroughshow() {
                   Name:{" "}
                 </Text>
                 <Text display="inline" color="blue.800">
-                  {formDataList?.grenralDetails?.NameoftheVisitingTeacher?.name}
+                  {typeof formDataList?.grenralDetails?.NameoftheVisitingTeacher === "object"
+                    ? formDataList?.grenralDetails?.NameoftheVisitingTeacher?.name || ""
+                    : formDataList?.grenralDetails?.NameoftheVisitingTeacher || ""}
                 </Text>
               </Box>
               <Box>
@@ -192,7 +194,11 @@ function TeacherWalkthroughshow() {
                   Class:{" "}
                 </Text>
                 <Text display="inline" color="blue.800">
-                  {formDataList?.grenralDetails?.className}
+                  {typeof formDataList?.grenralDetails?.className === "object"
+                    ? formDataList?.grenralDetails?.className?.className ||
+                      formDataList?.grenralDetails?.className?.name ||
+                      ""
+                    : formDataList?.grenralDetails?.className || ""}
                 </Text>
               </Box>
               <Box>
@@ -200,7 +206,9 @@ function TeacherWalkthroughshow() {
                   Section:{" "}
                 </Text>
                 <Text display="inline" color="blue.800">
-                  {formDataList?.grenralDetails?.Section}
+                  {typeof formDataList?.grenralDetails?.Section === "object"
+                    ? formDataList?.grenralDetails?.Section?.name || ""
+                    : formDataList?.grenralDetails?.Section || ""}
                 </Text>
               </Box>
               <Box>
@@ -208,7 +216,9 @@ function TeacherWalkthroughshow() {
                   Subject:{" "}
                 </Text>
                 <Text display="inline" color="blue.800">
-                  {formDataList?.grenralDetails?.Subject}
+                  {typeof formDataList?.grenralDetails?.Subject === "object"
+                    ? formDataList?.grenralDetails?.Subject?.name || ""
+                    : formDataList?.grenralDetails?.Subject || ""}
                 </Text>
               </Box>
               <Box>
@@ -216,7 +226,9 @@ function TeacherWalkthroughshow() {
                   Topic:{" "}
                 </Text>
                 <Text display="inline" color="blue.800">
-                  {formDataList?.grenralDetails?.Topic}
+                  {typeof formDataList?.grenralDetails?.Topic === "object"
+                    ? formDataList?.grenralDetails?.Topic?.name || ""
+                    : formDataList?.grenralDetails?.Topic || ""}
                 </Text>
               </Box>
             </SimpleGrid>

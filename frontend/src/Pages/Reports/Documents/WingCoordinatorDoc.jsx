@@ -7,7 +7,7 @@ import {
   StyleSheet,
   Image,
 } from "@react-pdf/renderer";
-import { LOGO_BASE64, BANNER_BASE64 } from "../logoAssets";
+import { resolvePdfSchoolHeader } from "./pdfHeaderHelper";
 import { getAllTimes } from "../../../Utils/auth";
 import { getForm1Score as form1Score } from "../../../Utils/calculateScore";
 import { normalizeFeedbackEntries } from "../../../Utils/feedbackHelpers";
@@ -235,15 +235,18 @@ const getColumnWidths = (columns = []) => {
 };
 
 // ── Sub-components (NO fragments) ─────────────────────────────────────────────
-const PageHeader = ({ title }) => (
-  <View>
-    <View style={s.header}>
-      <Image src={LOGO_BASE64} style={s.logo} />
-      <Image src={BANNER_BASE64} style={s.logoBanner} />
+const PageHeader = ({ title }) => {
+  const { showCrest, logoSrc, bannerSrc } = resolvePdfSchoolHeader();
+  return (
+    <View>
+      <View style={s.header}>
+        {showCrest && logoSrc ? <Image src={logoSrc} style={s.logo} /> : null}
+        {bannerSrc ? <Image src={bannerSrc} style={s.logoBanner} /> : null}
+      </View>
+      <Text style={s.reportTitle}>{title}</Text>
     </View>
-    <Text style={s.reportTitle}>{title}</Text>
-  </View>
-);
+  );
+};
 
 const MetaRow = ({ label, value, isThird = false }) => (
   <View style={isThird ? s.metaItem33 : s.metaItem}>

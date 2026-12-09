@@ -28,6 +28,7 @@ import {
 } from "../../../redux/Form/fortnightlySlice";
 import { getUserId } from "../../../Utils/auth";
 import { useDispatch, useSelector } from "react-redux";
+import SchoolFormHeader from "../../../Components/Forms/SchoolFormHeader";
 import { UserRole } from "../../../config/config";
 import {
   getCreateClassSection,
@@ -642,6 +643,7 @@ const Details = () => {
         </div>
       ) : (
         <>
+          <SchoolFormHeader className="mb-5" />
           {/* Header */}
           <div className="modern-form-header" style={{ marginBottom: "20px" }}>
             <div className="header-section" style={{ width: "100%" }}>

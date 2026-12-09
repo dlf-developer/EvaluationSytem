@@ -14,10 +14,32 @@ try {
       {
         src: NOTO_REGULAR_BASE64,
         fontWeight: "normal",
+        fontStyle: "normal",
+      },
+      {
+        src: NOTO_REGULAR_BASE64,
+        fontWeight: 500,
+        fontStyle: "normal",
+      },
+      {
+        src: NOTO_BOLD_BASE64,
+        fontWeight: 600,
+        fontStyle: "normal",
       },
       {
         src: NOTO_BOLD_BASE64,
         fontWeight: "bold",
+        fontStyle: "normal",
+      },
+      {
+        src: NOTO_REGULAR_BASE64,
+        fontWeight: "normal",
+        fontStyle: "italic",
+      },
+      {
+        src: NOTO_BOLD_BASE64,
+        fontWeight: "bold",
+        fontStyle: "italic",
       },
     ],
   });

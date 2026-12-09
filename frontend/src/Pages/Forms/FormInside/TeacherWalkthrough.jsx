@@ -7,6 +7,7 @@ import {
 } from "../../../redux/Form/classroomWalkthroughSlice";
 import { getAllTimes, getUserId } from "../../../Utils/auth";
 import { Button, Form, Input, message, Spin } from "../../../Components/UI";
+import SchoolFormHeader from "../../../Components/Forms/SchoolFormHeader";
 import {
   Box,
   Flex,
@@ -222,6 +223,7 @@ function TeacherWalkthrough() {
   return (
     <Box p={{ base: 4, md: 8 }} minH="calc(100vh - 72px)" bg="gray.50">
       <Box maxW="1280px" mx="auto" position="relative">
+        <SchoolFormHeader className="mb-6" />
         {isLoading && (
           <Flex
             justify="center"

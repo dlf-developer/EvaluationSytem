@@ -17,6 +17,8 @@ import {
 } from "@chakra-ui/react";
 import { getUserId } from "../../Utils/auth";
 import ChoiceScaleSelector from "../../Components/Forms/ChoiceScaleSelector";
+import { enrichNotebookPayloadWithQuestions } from "../Forms/FormInside/notebookQuestions";
+import SchoolFormHeader from "../../Components/Forms/SchoolFormHeader";
 import {
   BookOpen,
   BookCheck,
@@ -195,7 +197,7 @@ function OB_Notebook() {
     setSubmitting(true);
     try {
       const payload = {
-        data: { ...values, isObserverComplete: true },
+        data: { ...enrichNotebookPayloadWithQuestions(values), isObserverComplete: true },
         id: FormId,
       };
       const response = await dispatch(EditNoteBook(payload));
@@ -407,6 +409,7 @@ function OB_Notebook() {
   return (
     <Box p={{ base: 4, md: 8 }} minH="80vh" bg="gray.50">
       <Box maxW="1200px" mx="auto">
+        <SchoolFormHeader className="mb-6" />
         {isLoading && (
           <Flex justify="center" align="center" minH="50vh">
             <Spin size="large" />

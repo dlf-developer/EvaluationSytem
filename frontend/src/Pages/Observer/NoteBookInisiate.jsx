@@ -9,6 +9,7 @@ import { UserRole } from "../../config/config";
 import { createInitiate } from "../../redux/Form/noteBookSlice";
 import { CreateActivityApi } from "../../redux/Activity/activitySlice";
 import { Box, Flex, Heading, Text, VStack } from "@chakra-ui/react";
+import SchoolFormHeader from "../../Components/Forms/SchoolFormHeader";
 
 const { Option } = Select;
 function NoteBookInisiate() {
@@ -153,6 +154,7 @@ function NoteBookInisiate() {
         borderColor="gray.200"
         p={{ base: 4, md: 5 }}
       >
+        <SchoolFormHeader compact className="mb-4" />
         <div className="text-center mb-3">
           <h2 className="text-lg font-bold text-[#1a4d2e] tracking-tight leading-snug">
             Initiate Monitoring
