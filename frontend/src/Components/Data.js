@@ -68,6 +68,11 @@ export const Menu = {
       name: "Lesson Plans",
       route: "/lesson-plans",
       icon: <BookFilled />,
+      children: [
+        { name: "Lesson Planner", route: "/lesson-plans", exact: true },
+        { name: "Approve & Reject", route: "/lesson-plans/approvals", alwaysLive: true },
+        { name: "Teacher Monitoring", route: "/lesson-plans/monitoring", alwaysLive: true },
+      ],
     },
     { label: "Reports" },
     {

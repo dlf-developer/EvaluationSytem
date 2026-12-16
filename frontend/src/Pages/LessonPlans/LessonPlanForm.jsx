@@ -33,6 +33,7 @@ function LessonPlanForm({
   initialPlan = null,
   prefill = null,
   classDetails = [],
+  approvedAssignments = null,
   selectableWeeks = [],
   defaultWeekKey,
   allPlans = [],
@@ -76,23 +77,57 @@ function LessonPlanForm({
   );
   const [selectedFile, setSelectedFile] = useState(null);
 
+  const approvedSlotSet = useMemo(() => {
+    if (isSuperadmin || !Array.isArray(approvedAssignments)) return null;
+    const set = new Set();
+    approvedAssignments.forEach((a) => {
+      set.add(
+        `${String(a.classId)}::${String(a.section || "").trim().toLowerCase()}::${String(
+          a.subject || ""
+        )
+          .trim()
+          .toLowerCase()}`
+      );
+    });
+    return set;
+  }, [isSuperadmin, approvedAssignments]);
+
   // Sync defaults once classDetails load
   useEffect(() => {
     if (!classId && classDetails.length > 0) {
       const firstClass = classDetails[0];
       setClassId(String(firstClass._id));
-      const defaultSecs = (firstClass.sections || [])
+      const rawSubs = (firstClass.subjects || [])
         .map((s) => s?.name?.trim())
         .filter(Boolean);
-      const defaultSubs = (firstClass.subjects || [])
+      const defaultSubs =
+        approvedSlotSet
+          ? rawSubs.filter((sub) =>
+              approvedAssignments.some(
+                (a) =>
+                  String(a.classId) === String(firstClass._id) &&
+                  String(a.subject || "").trim().toLowerCase() === sub.toLowerCase()
+              )
+            )
+          : rawSubs;
+      const chosenSub = subject || defaultSubs[0] || "";
+      const rawSecs = (firstClass.sections || [])
         .map((s) => s?.name?.trim())
         .filter(Boolean);
+      const defaultSecs =
+        approvedSlotSet && chosenSub
+          ? rawSecs.filter((sec) =>
+              approvedSlotSet.has(
+                `${String(firstClass._id)}::${sec.toLowerCase()}::${chosenSub.toLowerCase()}`
+              )
+            )
+          : rawSecs;
       setSections(defaultSecs);
-      if (!subject && defaultSubs.length > 0) {
-        setSubject(defaultSubs[0]);
+      if (!subject && chosenSub) {
+        setSubject(chosenSub);
       }
     }
-  }, [classDetails, classId, subject]);
+  }, [classDetails, classId, subject, approvedSlotSet, approvedAssignments]);
 
   // Apply prefill when user clicks an unuploaded cell in the matrix
   useEffect(() => {
@@ -110,35 +145,66 @@ function LessonPlanForm({
     [classDetails, classId]
   );
 
-  const availableSections = useMemo(
-    () =>
-      (activeClassDoc?.sections || [])
-        .map((s) => s?.name?.trim())
-        .filter(Boolean),
-    [activeClassDoc]
-  );
+  const availableSubjects = useMemo(() => {
+    const subs = (activeClassDoc?.subjects || [])
+      .map((s) => s?.name?.trim())
+      .filter(Boolean);
+    if (!approvedSlotSet || !activeClassDoc) return subs;
+    return subs.filter((sub) =>
+      approvedAssignments.some(
+        (a) =>
+          String(a.classId) === String(activeClassDoc._id) &&
+          String(a.subject || "").trim().toLowerCase() === sub.toLowerCase()
+      )
+    );
+  }, [activeClassDoc, approvedSlotSet, approvedAssignments]);
 
-  const availableSubjects = useMemo(
-    () =>
-      (activeClassDoc?.subjects || [])
-        .map((s) => s?.name?.trim())
-        .filter(Boolean),
-    [activeClassDoc]
-  );
+  const availableSections = useMemo(() => {
+    const secs = (activeClassDoc?.sections || [])
+      .map((s) => s?.name?.trim())
+      .filter(Boolean);
+    if (!approvedSlotSet || !activeClassDoc || !subject) return secs;
+    return secs.filter((sec) =>
+      approvedSlotSet.has(
+        `${String(activeClassDoc._id)}::${sec.toLowerCase()}::${String(subject)
+          .trim()
+          .toLowerCase()}`
+      )
+    );
+  }, [activeClassDoc, approvedSlotSet, subject]);
 
   const handleClassChange = (nextClassId) => {
     setClassId(nextClassId);
     const nextClass = classDetails.find(
       (c) => String(c._id) === String(nextClassId)
     );
-    const nextSecs = (nextClass?.sections || [])
+    const rawSubs = (nextClass?.subjects || [])
       .map((s) => s?.name?.trim())
       .filter(Boolean);
-    const nextSubs = (nextClass?.subjects || [])
+    const nextSubs =
+      approvedSlotSet && nextClass
+        ? rawSubs.filter((sub) =>
+            approvedAssignments.some(
+              (a) =>
+                String(a.classId) === String(nextClass._id) &&
+                String(a.subject || "").trim().toLowerCase() === sub.toLowerCase()
+            )
+          )
+        : rawSubs;
+    const chosenSub = nextSubs.includes(subject) ? subject : nextSubs[0] || "";
+    const rawSecs = (nextClass?.sections || [])
       .map((s) => s?.name?.trim())
       .filter(Boolean);
+    const nextSecs =
+      approvedSlotSet && nextClass && chosenSub
+        ? rawSecs.filter((sec) =>
+            approvedSlotSet.has(
+              `${String(nextClass._id)}::${sec.toLowerCase()}::${chosenSub.toLowerCase()}`
+            )
+          )
+        : rawSecs;
     setSections(nextSecs);
-    setSubject(nextSubs.includes(subject) ? subject : nextSubs[0] || "");
+    setSubject(chosenSub);
     setFormError("");
   };
 
@@ -409,6 +475,20 @@ function LessonPlanForm({
             value={subject}
             onChange={(val) => {
               setSubject(val);
+              if (approvedSlotSet && activeClassDoc) {
+                const validSecs = (activeClassDoc.sections || [])
+                  .map((s) => s?.name?.trim())
+                  .filter(
+                    (sec) =>
+                      sec &&
+                      approvedSlotSet.has(
+                        `${String(activeClassDoc._id)}::${sec.toLowerCase()}::${String(val)
+                          .trim()
+                          .toLowerCase()}`
+                      )
+                  );
+                setSections(validSecs);
+              }
               setFormError("");
             }}
             placeholder={

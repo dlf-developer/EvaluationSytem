@@ -55,7 +55,7 @@ export const Button = React.forwardRef(
       switch (type) {
         case "primary":
           variantClasses =
-            "text-white shadow-xs hover:brightness-105 hover:shadow-md hover:shadow-[#1a4d2e]/25 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.985] active:brightness-95 focus:ring-2 focus:ring-[#1a4d2e]/30 focus:ring-offset-1 cursor-pointer transition-all duration-150";
+            "text-white shadow-xs hover:brightness-105 hover:shadow-md hover:shadow-[#1a4d2e]/20 active:scale-[0.985] active:brightness-95 focus:ring-2 focus:ring-[#1a4d2e]/30 focus:ring-offset-1 cursor-pointer transition-all duration-150";
           if (!inlineStyles.background && !inlineStyles.backgroundColor) {
             inlineStyles.background =
               "linear-gradient(180deg, #225934 0%, #174528 100%)";
@@ -99,11 +99,12 @@ export const Button = React.forwardRef(
       }
     }
 
-    const displayClasses = block
-      ? "w-full flex items-center justify-center"
-      : "inline-flex items-center justify-center";
-
     const [isInternalLoading, setIsInternalLoading] = React.useState(false);
+    const isButtonLoading = Boolean(loading || isInternalLoading);
+    const hasAddonIcon = Boolean(isButtonLoading || icon);
+    const displayClasses = block
+      ? `w-full flex items-center justify-center ${hasAddonIcon ? "" : "gap-1.5"}`
+      : `inline-flex items-center justify-center ${hasAddonIcon ? "" : "gap-1.5"}`;
     const lastClickTimeRef = React.useRef(0);
 
     const handleClick = async (e) => {
@@ -134,8 +135,6 @@ export const Button = React.forwardRef(
         setIsInternalLoading(false);
       }
     };
-
-    const isButtonLoading = Boolean(loading || isInternalLoading);
 
     return (
       <button

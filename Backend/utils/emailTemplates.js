@@ -236,6 +236,125 @@ const accountCreatedEmail = ({ recipientName, email, password }) => {
   };
 };
 
+const escapeHtml = (value = "") =>
+  String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+
+/**
+ * Weekly Lesson Plan Low Compliance Warning (< 80%) — sent weekly when uploads are below 80%.
+ */
+const lessonPlanLowComplianceWarningEmail = ({
+  recipientName,
+  weekLabel,
+  complianceRate = 0,
+  uploadedCount = 0,
+  expectedCount = 0,
+  missingSlots = [],
+  threshold = 80,
+}) => {
+  const url = formLink("lesson-plans/upload");
+  const safeRate = Math.max(0, Math.min(100, Number(complianceRate) || 0));
+  const missingRows = Array.isArray(missingSlots) ? missingSlots.slice(0, 25) : [];
+
+  const slotsHtml =
+    missingRows.length > 0
+      ? `
+      <table width="100%" cellpadding="0" cellspacing="0" style="margin:18px 0;border-collapse:collapse;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;">
+        <thead>
+          <tr style="background:#f8fafc;">
+            <th align="left" style="padding:10px 12px;font-size:12px;color:#475569;border-bottom:1px solid #e5e7eb;">Class</th>
+            <th align="left" style="padding:10px 12px;font-size:12px;color:#475569;border-bottom:1px solid #e5e7eb;">Section</th>
+            <th align="left" style="padding:10px 12px;font-size:12px;color:#475569;border-bottom:1px solid #e5e7eb;">Subject</th>
+            ${missingRows.some((s) => s.weekLabel || s.weekKey) ? '<th align="left" style="padding:10px 12px;font-size:12px;color:#475569;border-bottom:1px solid #e5e7eb;">Week</th>' : ""}
+          </tr>
+        </thead>
+        <tbody>
+          ${missingRows
+            .map(
+              (slot, idx) => `
+            <tr style="background:${idx % 2 === 0 ? "#ffffff" : "#f9fafb"};">
+              <td style="padding:9px 12px;font-size:13px;color:#1f2937;border-bottom:1px solid #f1f5f9;">${escapeHtml(slot.className || "-")}</td>
+              <td style="padding:9px 12px;font-size:13px;color:#1f2937;border-bottom:1px solid #f1f5f9;">${escapeHtml(slot.section || "-")}</td>
+              <td style="padding:9px 12px;font-size:13px;color:#1f2937;border-bottom:1px solid #f1f5f9;">${escapeHtml(slot.subject || "-")}</td>
+              ${missingRows.some((s) => s.weekLabel || s.weekKey) ? `<td style="padding:9px 12px;font-size:12px;color:#64748b;border-bottom:1px solid #f1f5f9;">${escapeHtml(slot.weekLabel || slot.weekKey || "-")}</td>` : ""}
+            </tr>`
+            )
+            .join("")}
+        </tbody>
+      </table>`
+      : "";
+
+  return {
+    subject: `Compliance Warning: Lesson Plan Upload Rate (${safeRate}%) Below ${threshold}% Requirement — ${weekLabel}`,
+    html: buildEmail({
+      recipientName: escapeHtml(recipientName || "Teacher"),
+      subject: "Weekly Lesson Plan Compliance Warning",
+      bodyHtml: `
+        <div style="background:#fef2f2;border:1px solid #fecaca;border-radius:10px;padding:16px 20px;margin:0 0 20px;">
+          <p style="margin:0 0 6px;font-size:13px;font-weight:700;letter-spacing:0.4px;text-transform:uppercase;color:#b91c1c;">
+            Official Weekly Compliance Warning (Below ${threshold}% Threshold)
+          </p>
+          <p style="margin:0;font-size:14px;color:#7f1d1d;line-height:1.6;">
+            Your weekly Lesson Plan submission rate for <strong>${escapeHtml(weekLabel)}</strong> is
+            <strong>${safeRate}%</strong> (<strong>${uploadedCount}</strong> of <strong>${expectedCount}</strong> assigned Class-Section-Subject slots uploaded), which is below the mandatory ${threshold}% weekly regularity benchmark.
+          </p>
+        </div>
+
+        <p>Every assigned Class, Section, and Subject requires a weekly Lesson Plan upload so curriculum delivery and academic monitoring remain up to date. Repeated weekly shortfalls below ${threshold}% are escalated in School Administration monitoring reports.</p>
+
+        ${missingRows.length > 0 ? `<p style="margin:16px 0 6px;font-weight:600;color:#2d2a26;">Pending / Missing Lesson Plan Slots (${missingSlots.length}):</p>${slotsHtml}` : ""}
+        ${missingSlots.length > missingRows.length ? `<p style="font-size:12px;color:#6b7280;">Showing first ${missingRows.length} of ${missingSlots.length} missing slots. View the full checklist in the portal.</p>` : ""}
+
+        <p>Please upload your pending Lesson Plans immediately or submit a Class/Section/Subject removal request if any listed assignment is no longer part of your timetable.</p>
+      `,
+      ctaLabel: "Upload Pending Lesson Plans",
+      ctaUrl: url,
+      footerNote: "If you believe a listed class/section/subject is no longer assigned to you, open Manage My Classes inside Lesson Plans to request removal for Admin review.",
+    }),
+  };
+};
+
+/**
+ * Teacher Class Assignment Review — sent / used for in-app context when Admin approves or denies requests.
+ */
+const lessonPlanAssignmentDecisionEmail = ({
+  recipientName,
+  decision,
+  requestType,
+  items = [],
+  reviewNote = "",
+}) => {
+  const url = formLink("lesson-plans");
+  const isApproved = decision === "approve";
+  const actionLabel = requestType === "remove" ? "Removal Request" : "Class Assignment Request";
+  const listHtml = (Array.isArray(items) ? items : [])
+    .slice(0, 20)
+    .map(
+      (item) =>
+        `<li style="margin:4px 0;font-size:13px;color:#2d2a26;"><strong>${escapeHtml(item.className)}</strong> &mdash; Section ${escapeHtml(item.section)} &mdash; ${escapeHtml(item.subject)}</li>`
+    )
+    .join("");
+
+  return {
+    subject: `Lesson Plan ${actionLabel} ${isApproved ? "Approved" : "Denied"}`,
+    html: buildEmail({
+      recipientName: escapeHtml(recipientName || "Teacher"),
+      subject: `${actionLabel} ${isApproved ? "Approved" : "Denied"}`,
+      bodyHtml: `
+        <p>Your Lesson Plan ${actionLabel.toLowerCase()} has been <strong>${isApproved ? "approved" : "denied"}</strong> by School Administration.</p>
+        ${listHtml ? `<ul style="background:#f6f9f5;border:1px solid #dce6d9;border-radius:8px;padding:14px 24px;margin:16px 0;">${listHtml}</ul>` : ""}
+        ${reviewNote ? `<p style="font-size:13px;color:#5c5852;"><strong>Admin Note:</strong> ${escapeHtml(reviewNote)}</p>` : ""}
+      `,
+      ctaLabel: "Open Lesson Plans",
+      ctaUrl: url,
+    }),
+  };
+};
+
 module.exports = {
   formLink,
   buildEmail,
@@ -244,4 +363,6 @@ module.exports = {
   reflectionSubmittedEmail,
   reminderEmail,
   accountCreatedEmail,
+  lessonPlanLowComplianceWarningEmail,
+  lessonPlanAssignmentDecisionEmail,
 };

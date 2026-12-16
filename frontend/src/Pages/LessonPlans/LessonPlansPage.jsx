@@ -11,6 +11,7 @@ import {
   Search,
   Calendar,
   BookOpen,
+  SlidersHorizontal,
 } from "lucide-react";
 import {
   Button,
@@ -29,6 +30,7 @@ import {
   fetchClassDetailsForLessonPlansApi,
   fetchLessonPlanFileBlobApi,
   fetchLessonPlansApi,
+  fetchMyLessonPlanAssignmentsApi,
   updateLessonPlanApi,
 } from "../../redux/lessonPlansApi";
 import {
@@ -42,6 +44,9 @@ import {
 } from "./lessonPlanUtils";
 import LessonPlanPreviewDrawer from "./LessonPlanPreviewDrawer";
 import LessonPlanForm from "./LessonPlanForm";
+import TeacherClassAssignmentPanel from "./TeacherClassAssignmentPanel";
+import LessonPlanApprovalsTab from "./LessonPlanApprovalsTab";
+import LessonPlanMonitoringTab from "./LessonPlanMonitoringTab";
 
 const LESSON_PLAN_FILTER_STORAGE_PREFIX = "dlf_lesson_plan_filters_v1";
 
@@ -100,7 +105,15 @@ function LessonPlansPage() {
   const canDeletePlan = canPerform("lessonPlans", "canDelete");
   const canExportCsv = canPerform("lessonPlans", "canExport");
 
-  const activeTab = view === "upload" && canCreatePlan ? "upload" : "overview";
+  const isApprovalsView = view === "approvals" && isSuperadmin;
+  const isMonitoringView = view === "monitoring" && isSuperadmin;
+  const activeTab = isApprovalsView
+    ? "approvals"
+    : isMonitoringView
+    ? "monitoring"
+    : view === "upload" && canCreatePlan
+    ? "upload"
+    : "overview";
 
   const currentWeek = useMemo(() => buildWeekDescriptor(new Date()), []);
   const [selectedWeek, setSelectedWeek] = useState(currentWeek);
@@ -113,6 +126,11 @@ function LessonPlansPage() {
   const [plans, setPlans] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshingPlans, setRefreshingPlans] = useState(false);
+
+  // Teacher / Observer / OT self-assignment state
+  const [assignmentsData, setAssignmentsData] = useState(null);
+  const [assignmentsLoading, setAssignmentsLoading] = useState(!isSuperadmin);
+  const [manageClassesOpen, setManageClassesOpen] = useState(false);
 
   // Filters (persisted per user in localStorage)
   const [filterClassIds, setFilterClassIds] = useState(() =>
@@ -155,9 +173,91 @@ function LessonPlansPage() {
     }
   }, []);
 
+  const loadMyAssignments = useCallback(async () => {
+    if (isSuperadmin) {
+      setAssignmentsLoading(false);
+      return;
+    }
+    try {
+      const res = await fetchMyLessonPlanAssignmentsApi();
+      setAssignmentsData(res);
+    } catch (err) {
+      setAssignmentsData({
+        approved: [],
+        pendingAdd: [],
+        pendingRemove: [],
+        denied: [],
+        counts: { approved: 0, pendingAdd: 0, pendingRemove: 0, denied: 0 },
+      });
+    } finally {
+      setAssignmentsLoading(false);
+    }
+  }, [isSuperadmin]);
+
+  const approvedAssignments = useMemo(
+    () => assignmentsData?.approved || [],
+    [assignmentsData]
+  );
+
+  const approvedSlotSet = useMemo(() => {
+    if (isSuperadmin) return null;
+    const set = new Set();
+    approvedAssignments.forEach((a) => {
+      set.add(
+        `${String(a.classId)}::${String(a.section || "").trim().toLowerCase()}::${String(
+          a.subject || ""
+        )
+          .trim()
+          .toLowerCase()}`
+      );
+    });
+    return set;
+  }, [isSuperadmin, approvedAssignments]);
+
+  const hasApprovedAssignments = isSuperadmin || approvedAssignments.length > 0;
+
+  // Non-admins only operate over classes, sections, and subjects approved by Admin
+  const scopedClassDetails = useMemo(() => {
+    if (isSuperadmin) return classDetails;
+    if (!approvedAssignments.length) return [];
+    const byClass = new Map();
+    approvedAssignments.forEach((a) => {
+      const cid = String(a.classId);
+      if (!byClass.has(cid)) {
+        byClass.set(cid, { sections: new Set(), subjects: new Set() });
+      }
+      if (a.section) byClass.get(cid).sections.add(a.section.trim().toLowerCase());
+      if (a.subject) byClass.get(cid).subjects.add(a.subject.trim().toLowerCase());
+    });
+
+    return classDetails
+      .filter((c) => byClass.has(String(c._id)))
+      .map((c) => {
+        const allow = byClass.get(String(c._id));
+        return {
+          ...c,
+          sections: (c.sections || []).filter((s) =>
+            allow.sections.has(String(s?.name || "").trim().toLowerCase())
+          ),
+          subjects: (c.subjects || []).filter((s) =>
+            allow.subjects.has(String(s?.name || "").trim().toLowerCase())
+          ),
+        };
+      })
+      .filter((c) => c.sections.length > 0 && c.subjects.length > 0);
+  }, [isSuperadmin, classDetails, approvedAssignments]);
+
   const loadPlansForWeek = useCallback(
     async (weekKeyToLoad, silent = false) => {
-      if (!canViewPlans) {
+      if (!canViewPlans || isApprovalsView || isMonitoringView) {
+        setPlans([]);
+        setLoading(false);
+        return;
+      }
+      if (!isSuperadmin && assignmentsLoading) {
+        return;
+      }
+      if (!isSuperadmin && !hasApprovedAssignments) {
         setPlans([]);
         setLoading(false);
         return;
@@ -178,12 +278,26 @@ function LessonPlansPage() {
         setRefreshingPlans(false);
       }
     },
-    [canViewPlans]
+    [
+      canViewPlans,
+      isApprovalsView,
+      isMonitoringView,
+      isSuperadmin,
+      assignmentsLoading,
+      hasApprovedAssignments,
+    ]
   );
 
   useEffect(() => {
     loadClasses();
-  }, [loadClasses]);
+    loadMyAssignments();
+  }, [loadClasses, loadMyAssignments]);
+
+  useEffect(() => {
+    if (!isSuperadmin && (view === "approvals" || view === "monitoring")) {
+      navigate("/lesson-plans", { replace: true });
+    }
+  }, [isSuperadmin, view, navigate]);
 
   useEffect(() => {
     loadPlansForWeek(selectedWeek.weekKey, hasLoadedPlansRef.current);
@@ -207,12 +321,12 @@ function LessonPlansPage() {
     searchQuery,
   ]);
 
-  // Auto-prune stale persisted filters once ClassDetails load from DB
+  // Auto-prune stale persisted filters once scopedClassDetails load from DB
   useEffect(() => {
-    if (classDetails.length === 0) return;
+    if (scopedClassDetails.length === 0) return;
 
     const validClassIds = filterClassIds.filter((id) =>
-      classDetails.some((c) => String(c._id) === String(id))
+      scopedClassDetails.some((c) => String(c._id) === String(id))
     );
 
     if (validClassIds.length !== filterClassIds.length) {
@@ -222,8 +336,8 @@ function LessonPlansPage() {
 
     const scopeClasses =
       validClassIds.length > 0
-        ? classDetails.filter((c) => validClassIds.includes(String(c._id)))
-        : classDetails;
+        ? scopedClassDetails.filter((c) => validClassIds.includes(String(c._id)))
+        : scopedClassDetails;
 
     if (filterSections.length > 0) {
       const validSectionSet = new Set(
@@ -252,12 +366,12 @@ function LessonPlansPage() {
         setFilterSubjects(nextSubjects);
       }
     }
-  }, [classDetails, filterClassIds, filterSections, filterSubjects]);
+  }, [scopedClassDetails, filterClassIds, filterSections, filterSubjects]);
 
   const visibleClasses = useMemo(() => {
-    if (filterClassIds.length === 0) return classDetails;
-    return classDetails.filter((c) => filterClassIds.includes(String(c._id)));
-  }, [classDetails, filterClassIds]);
+    if (filterClassIds.length === 0) return scopedClassDetails;
+    return scopedClassDetails.filter((c) => filterClassIds.includes(String(c._id)));
+  }, [scopedClassDetails, filterClassIds]);
 
   const allSections = useMemo(() => {
     const set = new Set();
@@ -287,8 +401,8 @@ function LessonPlansPage() {
 
     const scopeClasses =
       nextClassIds.length > 0
-        ? classDetails.filter((c) => nextClassIds.includes(String(c._id)))
-        : classDetails;
+        ? scopedClassDetails.filter((c) => nextClassIds.includes(String(c._id)))
+        : scopedClassDetails;
 
     if (filterSections.length > 0) {
       const validSectionSet = new Set(
@@ -345,6 +459,14 @@ function LessonPlansPage() {
       filteredSecs.forEach((sec) => {
         visibleSubjects.forEach((sub) => {
           if (clsSubs.length > 0 && !clsSubs.includes(sub)) return;
+          if (
+            approvedSlotSet &&
+            !approvedSlotSet.has(
+              `${String(cls._id)}::${sec.toLowerCase()}::${sub.toLowerCase()}`
+            )
+          ) {
+            return;
+          }
           totalCells += 1;
           if (findPlanForCell(plans, cls._id, sec, sub)) {
             uploadedCells += 1;
@@ -358,11 +480,15 @@ function LessonPlansPage() {
       pendingCells: Math.max(0, totalCells - uploadedCells),
       plansCount: plans.length,
     };
-  }, [visibleClasses, visibleSubjects, filterSections, plans]);
+  }, [visibleClasses, visibleSubjects, filterSections, plans, approvedSlotSet]);
 
   const handleSwitchTab = (nextTab) => {
     if (nextTab === "upload" && !canCreatePlan) return;
-    if (nextTab === "overview") {
+    if (nextTab === "approvals" && isSuperadmin) {
+      navigate("/lesson-plans/approvals");
+    } else if (nextTab === "monitoring" && isSuperadmin) {
+      navigate("/lesson-plans/monitoring");
+    } else if (nextTab === "overview") {
       setUploadPrefill(null);
       navigate("/lesson-plans");
     } else {
@@ -503,7 +629,14 @@ function LessonPlansPage() {
       if (classSubjects.length === 0) return;
 
       const rawRows = visibleClassSections.map((sec) => {
-        const cards = classSubjects.map((sub) => ({
+        const allowedSubjectsForSection = approvedSlotSet
+          ? classSubjects.filter((sub) =>
+              approvedSlotSet.has(
+                `${String(cls._id)}::${sec.toLowerCase()}::${sub.toLowerCase()}`
+              )
+            )
+          : classSubjects;
+        const cards = allowedSubjectsForSection.map((sub) => ({
           key: `${cls._id}-${sec}-${sub}`,
           subject: sub,
           plan: findPlanForCell(plans, cls._id, sec, sub),
@@ -518,7 +651,7 @@ function LessonPlansPage() {
           uploadedCount: cards.filter((c) => Boolean(c.plan)).length,
           cards,
         };
-      });
+      }).filter((r) => r.cards.length > 0);
 
       const totalSlotsInBand = rawRows.reduce((acc, r) => acc + r.cards.length, 0);
       const uploadedSlotsInBand = rawRows.reduce(
@@ -564,7 +697,15 @@ function LessonPlansPage() {
     });
 
     return bands;
-  }, [visibleClasses, filterSections, filterSubjects, filterStatus, normalizedQuery, plans]);
+  }, [
+    visibleClasses,
+    filterSections,
+    filterSubjects,
+    filterStatus,
+    normalizedQuery,
+    plans,
+    approvedSlotSet,
+  ]);
 
   if (!canViewPlans) {
     return (
@@ -585,76 +726,117 @@ function LessonPlansPage() {
   return (
     <div className="min-h-screen bg-[#FAFBF9] p-4 sm:p-6 lg:p-8">
       <div className="max-w-[1360px] mx-auto space-y-5">
-        {/* Top Page Header & View Switcher */}
-        <div className="bg-white rounded-2xl border border-stone-200 p-5 md:p-6 shadow-xs flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-xl md:text-2xl font-bold text-[#2D2A26] tracking-tight">
-                {activeTab === "upload" ? "Upload Lesson Plan" : "Lesson Plan Overview"}
-              </h1>
-              <span className="px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-[#4A6741]/10 text-[#1a4d2e] border border-[#4A6741]/25 whitespace-nowrap">
-                Weekly Tracker
-              </span>
-            </div>
-            <p className="text-sm text-[#5C5852] mt-1">
-              {activeTab === "upload"
-                ? "Select class, subjects, and covered sections dynamically configured in the school database."
-                : "Class-by-subject weekly register. All authorized staff can view and download any uploaded plan."}
-            </p>
-          </div>
+        {/* Top Page Header (Approvals and Monitoring render their own single unified header) */}
+        {activeTab !== "approvals" && activeTab !== "monitoring" && (
+          <div className="bg-white rounded-2xl border border-stone-200 px-5 pt-5 pb-3 md:px-6 md:pt-5 md:pb-3.5 shadow-xs space-y-3.5">
+            <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h1 className="text-xl md:text-2xl font-bold text-[#2D2A26] tracking-tight">
+                    {!hasApprovedAssignments && !assignmentsLoading
+                      ? "Assign Your Classes & Subjects"
+                      : activeTab === "upload"
+                      ? "Upload Lesson Plan"
+                      : "Lesson Plan Overview"}
+                  </h1>
+                  <span className="px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-[#4A6741]/10 text-[#1a4d2e] border border-[#4A6741]/25 whitespace-nowrap">
+                    Weekly Tracker
+                  </span>
+                </div>
+                <p className="text-sm text-[#5C5852] mt-1 leading-relaxed">
+                  {!hasApprovedAssignments && !assignmentsLoading
+                    ? "Select your Class, Section, and Subject combinations for Admin approval before viewing or uploading weekly Lesson Plans."
+                    : activeTab === "upload"
+                    ? "Select class, subjects, and covered sections dynamically configured in the school database."
+                    : isSuperadmin
+                    ? "Class-by-subject weekly register. All authorized staff can view and download any uploaded plan."
+                    : "Scoped to your Admin-approved Class, Section, and Subject combinations."}
+                </p>
+              </div>
 
-          <div className="flex items-center shrink-0 self-start lg:self-auto">
-            <div
-              role="tablist"
-              aria-label="Lesson plan views"
-              className="inline-flex items-center p-1 rounded-xl bg-[#F5F0E8] border border-stone-200 gap-1"
-            >
-              <Button
-                role="tab"
-                aria-selected={activeTab === "overview"}
-                type={activeTab === "overview" ? "primary" : "text"}
-                size="middle"
-                icon={<LayoutGrid className="w-4 h-4 shrink-0" />}
-                onClick={() => handleSwitchTab("overview")}
-                className="whitespace-nowrap shrink-0 !transform-none h-10 px-4"
-                style={
-                  activeTab === "overview"
-                    ? undefined
-                    : { color: "#5C5852", backgroundColor: "transparent", boxShadow: "none" }
-                }
-              >
-                Lesson Plan Overview
-              </Button>
-              {canCreatePlan && (
+              {!isSuperadmin && hasApprovedAssignments && (
                 <Button
-                  role="tab"
-                  aria-selected={activeTab === "upload"}
-                  type={activeTab === "upload" ? "primary" : "text"}
-                  size="middle"
-                  icon={<Upload className="w-4 h-4 shrink-0" />}
-                  onClick={() => handleSwitchTab("upload")}
-                  className="whitespace-nowrap shrink-0 !transform-none h-10 px-4"
-                  style={
-                    activeTab === "upload"
-                      ? undefined
-                      : { color: "#5C5852", backgroundColor: "transparent", boxShadow: "none" }
-                  }
+                  type="default"
+                  size="small"
+                  icon={<SlidersHorizontal className="w-3.5 h-3.5 shrink-0 text-[#1a4d2e]" />}
+                  onClick={() => setManageClassesOpen(true)}
+                  className="shrink-0 self-start border-stone-200 hover:border-[#1a4d2e] text-[#2D2A26]"
                 >
-                  Upload Lesson Plan
+                  <span>My Classes ({approvedAssignments.length})</span>
+                  {(assignmentsData?.counts?.pendingAdd || 0) +
+                    (assignmentsData?.counts?.pendingRemove || 0) >
+                    0 && (
+                    <span className="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">
+                      {(assignmentsData?.counts?.pendingAdd || 0) +
+                        (assignmentsData?.counts?.pendingRemove || 0)}{" "}
+                      pending
+                    </span>
+                  )}
                 </Button>
               )}
             </div>
-          </div>
-        </div>
 
-        {loading && classDetails.length === 0 ? (
+            {(isSuperadmin || hasApprovedAssignments) && (
+              <div
+                role="tablist"
+                aria-label="Lesson plan views"
+                className="flex flex-wrap items-center gap-5 border-t border-stone-100 pt-2.5 -mb-1"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === "overview"}
+                  onClick={() => handleSwitchTab("overview")}
+                  className={`inline-flex items-center gap-1.5 pb-2 text-xs font-semibold border-b-2 transition-colors focus:outline-none ${
+                    activeTab === "overview"
+                      ? "border-[#1a4d2e] text-[#1a4d2e]"
+                      : "border-transparent text-[#5C5852] hover:text-[#2D2A26]"
+                  }`}
+                >
+                  <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
+                  Lesson Plan Overview
+                </button>
+                {canCreatePlan && (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === "upload"}
+                    onClick={() => handleSwitchTab("upload")}
+                    className={`inline-flex items-center gap-1.5 pb-2 text-xs font-semibold border-b-2 transition-colors focus:outline-none ${
+                      activeTab === "upload"
+                        ? "border-[#1a4d2e] text-[#1a4d2e]"
+                        : "border-transparent text-[#5C5852] hover:text-[#2D2A26]"
+                    }`}
+                  >
+                    <Upload className="w-3.5 h-3.5 shrink-0" />
+                    Upload Lesson Plan
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeTab === "approvals" ? (
+          <LessonPlanApprovalsTab />
+        ) : activeTab === "monitoring" ? (
+          <LessonPlanMonitoringTab />
+        ) : (!isSuperadmin && assignmentsLoading) || (loading && scopedClassDetails.length === 0 && hasApprovedAssignments) ? (
           <div className="bg-white rounded-2xl border border-stone-200 p-12 flex flex-col items-center justify-center gap-3">
             <Spin size="large" />
             <span className="text-sm text-[#5C5852]">
               Loading classes, subjects, and weekly lesson plans...
             </span>
           </div>
-        ) : classDetails.length === 0 ? (
+        ) : !isSuperadmin && !hasApprovedAssignments ? (
+          <TeacherClassAssignmentPanel
+            userData={userData}
+            assignmentsData={assignmentsData}
+            classDetails={classDetails}
+            isGateMode
+            onAssignmentsUpdated={loadMyAssignments}
+          />
+        ) : scopedClassDetails.length === 0 ? (
           <div className="bg-white rounded-2xl border border-stone-200 p-10 text-center">
             <BookOpen className="w-9 h-9 text-stone-400 mx-auto mb-2" />
             <h2 className="text-base font-bold text-[#2D2A26]">
@@ -668,7 +850,8 @@ function LessonPlansPage() {
           <LessonPlanForm
             mode="create"
             prefill={uploadPrefill}
-            classDetails={classDetails}
+            classDetails={scopedClassDetails}
+            approvedAssignments={approvedAssignments}
             selectableWeeks={selectableWeeks}
             defaultWeekKey={selectedWeek.weekKey}
             allPlans={plans}
@@ -773,7 +956,7 @@ function LessonPlansPage() {
                     allowClear
                     showSearch
                   >
-                    {classDetails.map((cls) => (
+                    {scopedClassDetails.map((cls) => (
                       <Option
                         key={cls._id}
                         value={String(cls._id)}
@@ -1030,10 +1213,29 @@ function LessonPlansPage() {
         onClose={() => setPreviewPlan(null)}
         canEdit={canUserEditPlan(previewPlan)}
         canDelete={canDeletePlan}
-        classDetails={classDetails}
+        classDetails={scopedClassDetails}
         onEdit={(planToEdit) => setEditingPlan(planToEdit)}
         onDelete={handleDeletePlan}
       />
+
+      {/* Manage My Classes & Requests Modal (Non-Admin Approved Teachers/Observers/OT) */}
+      <Modal
+        open={manageClassesOpen}
+        title="My Approved Classes & Requests"
+        onCancel={() => setManageClassesOpen(false)}
+        footer={null}
+        width={980}
+        destroyOnClose
+      >
+        <TeacherClassAssignmentPanel
+          userData={userData}
+          assignmentsData={assignmentsData}
+          classDetails={classDetails}
+          isGateMode={false}
+          onAssignmentsUpdated={loadMyAssignments}
+          onClose={() => setManageClassesOpen(false)}
+        />
+      </Modal>
 
       {/* Edit Modal (Admin or Original Poster only) */}
       <Modal
@@ -1048,7 +1250,8 @@ function LessonPlansPage() {
           <LessonPlanForm
             mode="edit"
             initialPlan={editingPlan}
-            classDetails={classDetails}
+            classDetails={scopedClassDetails}
+            approvedAssignments={approvedAssignments}
             selectableWeeks={selectableWeeks}
             defaultWeekKey={editingPlan.weekKey}
             currentUserId={currentUserId}

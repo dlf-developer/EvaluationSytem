@@ -3,8 +3,74 @@ const router = express.Router();
 const authMiddleware = require('../middleware/authMiddleware');
 const checkPermission = require('../middleware/checkPermission');
 const sessionMiddleware = require('../middleware/sessionMiddleware');
+const { requireSuperadmin } = require('../utils/securityHelpers');
 const { lessonPlanMultipartMiddleware } = require('../utils/multipartUpload');
 const lessonPlanController = require('../controllers/lessonPlanController');
+
+// Teacher/Observer/OT Class+Section+Subject Self-Assignment & Admin Approval Routes
+router.get(
+  '/assignments/my',
+  authMiddleware,
+  checkPermission('lessonPlans', 'canView'),
+  lessonPlanController.getMyAssignments
+);
+
+router.post(
+  '/assignments/request',
+  authMiddleware,
+  checkPermission('lessonPlans', 'canView'),
+  lessonPlanController.requestClassAssignments
+);
+
+router.get(
+  '/assignments/admin',
+  authMiddleware,
+  requireSuperadmin,
+  lessonPlanController.getAdminAssignmentQueue
+);
+
+router.post(
+  '/assignments/admin/decision',
+  authMiddleware,
+  requireSuperadmin,
+  lessonPlanController.reviewAssignmentDecision
+);
+
+router.put(
+  '/assignments/admin/modify',
+  authMiddleware,
+  requireSuperadmin,
+  lessonPlanController.modifyTeacherPendingRequest
+);
+
+router.put(
+  '/assignments/admin/teacher/:userId',
+  authMiddleware,
+  requireSuperadmin,
+  lessonPlanController.updateTeacherAssignmentsByAdmin
+);
+
+// Admin Weekly Monitoring & Compliance Warning Email Routes (Live, no PIN required)
+router.get(
+  '/monitoring/analytics',
+  authMiddleware,
+  requireSuperadmin,
+  lessonPlanController.getMonitoringAnalytics
+);
+
+router.get(
+  '/monitoring/email-preview',
+  authMiddleware,
+  requireSuperadmin,
+  lessonPlanController.getComplianceWarningEmailPreview
+);
+
+router.post(
+  '/monitoring/send-warnings',
+  authMiddleware,
+  requireSuperadmin,
+  lessonPlanController.sendComplianceWarningEmails
+);
 
 // View & download lesson plans
 router.get(

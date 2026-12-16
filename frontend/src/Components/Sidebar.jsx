@@ -18,6 +18,7 @@ import {
   ShieldCheck,
   LogOut,
   ChevronRight,
+  ChevronDown,
   CalendarDays,
   GraduationCap,
   Scale,
@@ -83,6 +84,16 @@ function Sidebar({ collapsed, onCloseDrawer }) {
   const isAdmin = Role === "Superadmin";
   const [isAdminUnlocked, setIsAdminUnlocked] = useState(() => isAdminFeaturesUnlocked());
   const { hasTabAccess } = usePermissions();
+  const [expandedGroups, setExpandedGroups] = useState(() => ({
+    "/lesson-plans": true,
+  }));
+
+  const toggleGroup = (route) => {
+    setExpandedGroups((prev) => ({
+      ...prev,
+      [route]: prev[route] === false ? true : !prev[route],
+    }));
+  };
 
   useEffect(() => {
     const handleAdminUnlock = (e) => {
@@ -137,7 +148,10 @@ function Sidebar({ collapsed, onCloseDrawer }) {
     if (typeof hasTabAccess === "function") {
       filtered = filtered.filter((item) => {
         if (!item.route) return true; // section labels are checked below
-        return hasTabAccess(item.route);
+        if (Array.isArray(item.children) && item.children.length > 0) {
+          return hasTabAccess(item.route);
+        }
+        return item.alwaysLive ? true : hasTabAccess(item.route);
       });
     }
 
@@ -347,12 +361,119 @@ function Sidebar({ collapsed, onCloseDrawer }) {
               );
             }
 
+            const hasChildren =
+              !collapsed &&
+              Array.isArray(item.children) &&
+              item.children.length > 0;
             const isActive =
               PATHROUTE === item.route ||
               (item.route !== "/" &&
                 item.route !== "/dashboard" &&
                 PATHROUTE.startsWith(item.route));
             const LucideIcon = iconMap[item.name] || FileText;
+
+            if (hasChildren) {
+              const isExpanded = expandedGroups[item.route] ?? isActive;
+              return (
+                <Box key={`group-${index}`}>
+                  <Flex
+                    align="center"
+                    gap={3}
+                    py="10px"
+                    px={3}
+                    borderRadius="xl"
+                    bg={isActive ? "brand.primary" : "transparent"}
+                    color={isActive ? "white" : "gray.600"}
+                    fontWeight={isActive ? "semibold" : "medium"}
+                    transition="all 0.18s ease"
+                    cursor="pointer"
+                    onClick={() => toggleGroup(item.route)}
+                    _hover={{
+                      bg: isActive ? "brand.primary" : "gray.50",
+                      color: isActive ? "white" : "brand.primary",
+                    }}
+                  >
+                    <Icon
+                      as={LucideIcon}
+                      boxSize="18px"
+                      flexShrink={0}
+                      strokeWidth={isActive ? 2.5 : 2}
+                    />
+                    <Text
+                      flex="1"
+                      fontSize="13.5px"
+                      fontWeight="inherit"
+                      color="inherit"
+                      lineHeight="1"
+                      letterSpacing="-0.01em"
+                      whiteSpace="nowrap"
+                      overflow="hidden"
+                      textOverflow="ellipsis"
+                    >
+                      {item.name}
+                    </Text>
+                    {isExpanded ? (
+                      <ChevronDown size={14} style={{ opacity: 0.75, flexShrink: 0 }} />
+                    ) : (
+                      <ChevronRight size={14} style={{ opacity: 0.75, flexShrink: 0 }} />
+                    )}
+                  </Flex>
+                  {isExpanded && (
+                    <VStack
+                      spacing={0.5}
+                      align="stretch"
+                      pl={5}
+                      mt={1}
+                      mb={1}
+                      borderLeft="1px solid"
+                      borderColor="gray.200"
+                      ml={4}
+                    >
+                      {item.children.map((sub, subIdx) => {
+                        const isSubActive = sub.exact
+                          ? PATHROUTE === sub.route || PATHROUTE === `${sub.route}/upload`
+                          : PATHROUTE === sub.route || PATHROUTE.startsWith(`${sub.route}/`);
+                        return (
+                          <Flex
+                            as={Link}
+                            to={sub.route}
+                            onClick={onCloseDrawer}
+                            key={`sublink-${index}-${subIdx}`}
+                            align="center"
+                            gap={2}
+                            py="8px"
+                            px={3}
+                            borderRadius="lg"
+                            bg={isSubActive ? "#E9F2E8" : "transparent"}
+                            color={isSubActive ? "#1a4d2e" : "gray.600"}
+                            fontWeight={isSubActive ? "semibold" : "medium"}
+                            fontSize="12.5px"
+                            transition="all 0.15s ease"
+                            _hover={{
+                              bg: isSubActive ? "#E9F2E8" : "gray.50",
+                              color: "#1a4d2e",
+                              textDecoration: "none",
+                            }}
+                            textDecoration="none"
+                          >
+                            <Box
+                              w="6px"
+                              h="6px"
+                              borderRadius="full"
+                              bg={isSubActive ? "#1a4d2e" : "gray.300"}
+                              flexShrink={0}
+                            />
+                            <Text flex="1" lineHeight="1.2" whiteSpace="nowrap">
+                              {sub.name}
+                            </Text>
+                          </Flex>
+                        );
+                      })}
+                    </VStack>
+                  )}
+                </Box>
+              );
+            }
 
             return (
               <Flex

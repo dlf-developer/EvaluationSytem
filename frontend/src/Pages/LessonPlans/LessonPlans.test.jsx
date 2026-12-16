@@ -9,6 +9,15 @@ import {
   fetchLessonPlanFileBlobApi,
   fetchLessonPlanPreviewApi,
   deleteLessonPlanApi,
+  fetchMyLessonPlanAssignmentsApi,
+  requestLessonPlanAssignmentsApi,
+  fetchAdminAssignmentQueueApi,
+  modifyPendingAssignmentRequestApi,
+  reviewLessonPlanAssignmentApi,
+  updateTeacherAssignmentsByAdminApi,
+  fetchLessonPlanMonitoringAnalyticsApi,
+  previewComplianceWarningEmailApi,
+  sendComplianceWarningEmailsApi,
 } from "../../redux/lessonPlansApi";
 import { getUserId } from "../../Utils/auth";
 import { usePermissions } from "../../context/PermissionsContext";
@@ -51,6 +60,15 @@ jest.mock("../../redux/lessonPlansApi", () => ({
   deleteLessonPlanApi: jest.fn(),
   fetchLessonPlanFileBlobApi: jest.fn(),
   fetchLessonPlanPreviewApi: jest.fn(),
+  fetchMyLessonPlanAssignmentsApi: jest.fn(),
+  requestLessonPlanAssignmentsApi: jest.fn(),
+  fetchAdminAssignmentQueueApi: jest.fn(),
+  modifyPendingAssignmentRequestApi: jest.fn(),
+  reviewLessonPlanAssignmentApi: jest.fn(),
+  updateTeacherAssignmentsByAdminApi: jest.fn(),
+  fetchLessonPlanMonitoringAnalyticsApi: jest.fn(),
+  previewComplianceWarningEmailApi: jest.fn(),
+  sendComplianceWarningEmailsApi: jest.fn(),
 }));
 
 jest.mock("../../Utils/auth", () => ({
@@ -125,6 +143,14 @@ const MOCK_PLANS = [
   },
 ];
 
+const DEFAULT_APPROVED_SLOTS = [
+  { _id: "a1", classId: "cls-1", className: "Class I", section: "A", subject: "Art" },
+  { _id: "a2", classId: "cls-7", className: "Class VII", section: "Lily", subject: "Science" },
+  { _id: "a3", classId: "cls-7", className: "Class VII", section: "Rose", subject: "Science" },
+  { _id: "a4", classId: "cls-7", className: "Class VII", section: "Lily", subject: "Mathematics" },
+  { _id: "a5", classId: "cls-7", className: "Class VII", section: "Rose", subject: "Mathematics" },
+];
+
 const renderPage = (initialRoute = "/lesson-plans") =>
   render(
     <MemoryRouter initialEntries={[initialRoute]}>
@@ -147,6 +173,60 @@ describe("LessonPlansPage (Dynamic DB Matrix, Previews, and Permissions)", () =>
     });
     fetchLessonPlanFileBlobApi.mockResolvedValue(new Blob(["%PDF-1.4"], { type: "application/pdf" }));
     deleteLessonPlanApi.mockResolvedValue({ success: true });
+    fetchMyLessonPlanAssignmentsApi.mockResolvedValue({
+      success: true,
+      approved: DEFAULT_APPROVED_SLOTS,
+      pendingAdd: [],
+      pendingRemove: [],
+      denied: [],
+      counts: { approved: 5, pendingAdd: 0, pendingRemove: 0, denied: 0 },
+    });
+    requestLessonPlanAssignmentsApi.mockResolvedValue({
+      success: true,
+      message: "Submitted request for Admin approval.",
+    });
+    fetchAdminAssignmentQueueApi.mockResolvedValue({
+      success: true,
+      pendingRequests: [],
+      rawPendingCount: 0,
+      teachers: [],
+      classDetails: MOCK_CLASSES,
+    });
+    reviewLessonPlanAssignmentApi.mockResolvedValue({
+      success: true,
+      message: "Approved 2 pending request(s) cleanly.",
+    });
+    modifyPendingAssignmentRequestApi.mockResolvedValue({
+      success: true,
+      message: "Modified and approved combinations cleanly.",
+    });
+    updateTeacherAssignmentsByAdminApi.mockResolvedValue({
+      success: true,
+      message: "Updated assignments.",
+    });
+    fetchLessonPlanMonitoringAnalyticsApi.mockResolvedValue({
+      threshold: 80,
+      weeks: [{ weekKey: CURRENT_WEEK.weekKey, weekNumber: CURRENT_WEEK.weekNumber, label: CURRENT_WEEK.label, spanLabel: CURRENT_WEEK.spanLabel }],
+      summary: {
+        regularTeachers: 1,
+        monitoredTeachers: 2,
+        belowThresholdTeachers: 1,
+        overallComplianceRate: 70,
+        totalUploadedSlots: 7,
+        totalExpectedSlots: 10,
+        unassignedTeachers: 0,
+        alertsSentCount: 0,
+      },
+      teachers: [],
+    });
+    previewComplianceWarningEmailApi.mockResolvedValue({
+      subject: "Compliance Warning: Lesson Plan Upload Rate (60%) Below 80% Requirement",
+      html: "<div>Official Weekly Compliance Warning (Below 80% Threshold)</div>",
+    });
+    sendComplianceWarningEmailsApi.mockResolvedValue({
+      success: true,
+      message: "Processed 1 teacher(s) below 80%; delivered 1 warning email(s).",
+    });
     global.URL.createObjectURL = jest.fn(() => "blob:mock-url");
     global.URL.revokeObjectURL = jest.fn();
   });
@@ -433,5 +513,358 @@ describe("LessonPlansPage (Dynamic DB Matrix, Previews, and Permissions)", () =>
     expect(saved.filterClassIds).toEqual(["cls-1", "cls-7"]);
     expect(saved.filterSections).toEqual(["A", "Rose"]);
     expect(saved.filterSubjects).toEqual(["Art", "Mathematics"]);
+  });
+
+  test("unassigned Teacher/Observer/OT is gated to Self-Assignment screen and submits Class+Section+Subject request", async () => {
+    fetchMyLessonPlanAssignmentsApi.mockResolvedValue({
+      success: true,
+      approved: [],
+      pendingAdd: [],
+      pendingRemove: [],
+      denied: [],
+      counts: { approved: 0, pendingAdd: 0, pendingRemove: 0, denied: 0 },
+    });
+    getUserId.mockReturnValue({
+      id: "obs-1",
+      name: "Meenakshi Senior",
+      access: "Observer",
+      isDualRole: true,
+      designation: "Senior Coordinator",
+    });
+    usePermissions.mockReturnValue({
+      canPerform: () => true,
+    });
+
+    renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByText(/Self-Assign Class, Section & Subject/i)).toBeInTheDocument();
+    });
+    expect(
+      screen.queryByText(/Assign Your Classes, Sections, and Subjects to Unlock Lesson Plans/i)
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/Approved Assignments/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Pending Requests \(0\)/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /Upload Lesson Plan/i })).not.toBeInTheDocument();
+    expect(screen.queryByText("Light, shadows and reflections")).not.toBeInTheDocument();
+
+    // Select BOTH Class VII and Class I simultaneously, pick multiple sections and subjects
+    fireEvent.click(screen.getByRole("button", { name: /Class VII/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Class I$/i }));
+    fireEvent.click(screen.getByText("Section Lily"));
+    fireEvent.click(screen.getByText("Section Rose"));
+    fireEvent.click(screen.getByText("Science"));
+    fireEvent.click(screen.getByText("Section A"));
+    fireEvent.click(screen.getByText("Art"));
+    fireEvent.click(screen.getByRole("button", { name: /Submit for Admin Approval/i }));
+
+    await waitFor(() => {
+      expect(requestLessonPlanAssignmentsApi).toHaveBeenCalledWith({
+        requestType: "add",
+        items: [
+          { classId: "cls-7", section: "Lily", subject: "Science" },
+          { classId: "cls-7", section: "Rose", subject: "Science" },
+          { classId: "cls-1", section: "A", subject: "Art" },
+        ],
+      });
+    });
+  });
+
+  test("approved non-admin sees ONLY their approved Class+Section+Subject slots and can open My Classes modal", async () => {
+    fetchMyLessonPlanAssignmentsApi.mockResolvedValue({
+      success: true,
+      approved: [
+        { _id: "a2", classId: "cls-7", className: "Class VII", section: "Lily", subject: "Science" },
+      ],
+      pendingAdd: [],
+      pendingRemove: [],
+      denied: [],
+      counts: { approved: 1, pendingAdd: 0, pendingRemove: 0, denied: 0 },
+    });
+    getUserId.mockReturnValue({ id: "teacher-1", name: "Pooja Verma", access: "Teacher" });
+    usePermissions.mockReturnValue({
+      canPerform: () => true,
+    });
+
+    renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByText("Class VII - Lily")).toBeInTheDocument();
+      expect(screen.getByText("Light, shadows and reflections")).toBeInTheDocument();
+    });
+    // Unapproved Class I & Rose/Mathematics should not render
+    expect(screen.queryByText("Class I - A")).not.toBeInTheDocument();
+    expect(screen.queryByText("Class VII - Rose")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /My Classes \(1\)/i })).toBeInTheDocument();
+  });
+
+  test("Admin Approve & Reject collapses a teacher's multi-slot submission into 1 grouped row, supports Modify modal, and approves all in one click", async () => {
+    getUserId.mockReturnValue({ id: "admin-1", name: "Principal Admin", access: "Superadmin" });
+    usePermissions.mockReturnValue({
+      canPerform: () => true,
+    });
+    fetchAdminAssignmentQueueApi.mockResolvedValue({
+      success: true,
+      rawPendingCount: 3,
+      pendingRequests: [
+        {
+          _id: "req-1",
+          requestIds: ["req-1", "req-2"],
+          duplicateCount: 2,
+          requestType: "add",
+          classId: "cls-7",
+          className: "Class VII",
+          section: "Rose",
+          subject: "Science",
+          requestedAt: "2026-12-16T10:00:00.000Z",
+          user: {
+            _id: "teacher-1",
+            name: "Pooja Verma",
+            employeeId: "EMP101",
+            roleLabel: "Teacher",
+            teamLabel: "TGT Science | HOD Science",
+          },
+        },
+        {
+          _id: "req-3",
+          requestIds: ["req-3"],
+          duplicateCount: 1,
+          requestType: "add",
+          classId: "cls-7",
+          className: "Class VII",
+          section: "Lily",
+          subject: "Mathematics",
+          requestedAt: "2026-12-16T10:00:00.000Z",
+          user: {
+            _id: "teacher-1",
+            name: "Pooja Verma",
+            employeeId: "EMP101",
+            roleLabel: "Teacher",
+            teamLabel: "TGT Science | HOD Science",
+          },
+        },
+      ],
+      teachers: [
+        {
+          _id: "teacher-1",
+          name: "Pooja Verma",
+          employeeId: "EMP101",
+          roleLabel: "Teacher",
+          approvedCount: 0,
+          approvedSlots: [],
+        },
+      ],
+      classDetails: MOCK_CLASSES,
+    });
+
+    renderPage("/lesson-plans/approvals");
+
+    await waitFor(() => {
+      expect(screen.getByText("Approve & Reject Teacher Class Assignments")).toBeInTheDocument();
+      // Collapsed into ONE grouped row for Pooja Verma
+      expect(screen.getAllByText("Pooja Verma")).toHaveLength(1);
+      expect(screen.getByText("1 Pending Request (3 slots)")).toBeInTheDocument();
+      expect(screen.getByText("Assign (2)")).toBeInTheDocument();
+      expect(screen.getByText(/Includes repeat submission \(2x\)/i)).toBeInTheDocument();
+    });
+
+    // Click Modify -> opens pre-filled modal & saves + approves
+    fireEvent.click(screen.getByRole("button", { name: /^Modify$/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Modify Class Request — Pooja Verma/i)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Save & Approve Selection/i })).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Save & Approve Selection/i }));
+    await waitFor(() => {
+      expect(modifyPendingAssignmentRequestApi).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: "teacher-1",
+          requestType: "add",
+          approveNow: true,
+        })
+      );
+    });
+
+    // Direct 1-click Approve approves all pending IDs for that teacher row
+    fireEvent.click(screen.getByRole("button", { name: /^Approve$/i }));
+    await waitFor(() => {
+      expect(reviewLessonPlanAssignmentApi).toHaveBeenCalledWith({
+        requestIds: ["req-1", "req-2", "req-3"],
+        decision: "approve",
+      });
+    });
+  });
+
+  test("Admin Approve & Reject keeps approved requests visible in Approved tab and supports Revoke / Denied tabs", async () => {
+    getUserId.mockReturnValue({ id: "admin-1", name: "Principal Admin", access: "Superadmin" });
+    usePermissions.mockReturnValue({
+      canPerform: () => true,
+    });
+    fetchAdminAssignmentQueueApi.mockResolvedValue({
+      success: true,
+      rawPendingCount: 0,
+      pendingRequests: [],
+      approvedRequests: [
+        {
+          _id: "teacher-1::approved",
+          userId: "teacher-1",
+          status: "approved",
+          requestType: "add",
+          source: "self_request",
+          reviewedByName: "Principal Admin",
+          latestReviewedAt: "2026-12-16T10:05:00.000Z",
+          user: {
+            _id: "teacher-1",
+            name: "Pooja Verma",
+            employeeId: "EMP101",
+            roleLabel: "Teacher",
+            teamLabel: "TGT Science",
+          },
+          items: [
+            { classId: "cls-7", className: "Class VII", section: "Rose", subject: "Science" },
+            { classId: "cls-7", className: "Class VII", section: "Lily", subject: "Mathematics" },
+          ],
+        },
+      ],
+      deniedRequests: [
+        {
+          _id: "teacher-2::denied::add",
+          userId: "teacher-2",
+          status: "denied",
+          requestType: "add",
+          reviewNote: "Wrong section",
+          reviewedByName: "Principal Admin",
+          latestReviewedAt: "2026-12-16T09:50:00.000Z",
+          user: {
+            _id: "teacher-2",
+            name: "Rahul Nair",
+            employeeId: "EMP202",
+            roleLabel: "Observer",
+            teamLabel: "Senior Wing",
+          },
+          items: [
+            { classId: "cls-1", className: "Class I", section: "A", subject: "English" },
+          ],
+        },
+      ],
+      teachers: [
+        {
+          _id: "teacher-1",
+          name: "Pooja Verma",
+          employeeId: "EMP101",
+          roleLabel: "Teacher",
+          approvedCount: 2,
+          approvedSlots: [
+            { classId: "cls-7", className: "Class VII", section: "Rose", subject: "Science" },
+            { classId: "cls-7", className: "Class VII", section: "Lily", subject: "Mathematics" },
+          ],
+        },
+      ],
+      classDetails: MOCK_CLASSES,
+    });
+
+    renderPage("/lesson-plans/approvals");
+
+    await waitFor(() => {
+      // Automatically lands on Approved tab when pending is 0 and approved exists
+      expect(screen.getByRole("tab", { name: /Approved \(1\)/i })).toHaveAttribute(
+        "aria-selected",
+        "true"
+      );
+      expect(screen.getByText("Approved (2)")).toBeInTheDocument();
+      expect(screen.getAllByText("Pooja Verma").length).toBeGreaterThanOrEqual(1);
+    });
+
+    // Clicking Revoke calls updateTeacherAssignmentsByAdminApi with empty replace
+    fireEvent.click(screen.getByRole("button", { name: /^Revoke$/i }));
+    await waitFor(() => {
+      expect(updateTeacherAssignmentsByAdminApi).toHaveBeenCalledWith("teacher-1", {
+        action: "replace",
+        items: [],
+      });
+    });
+
+    // Switch to Denied tab -> displays Rahul Nair with Re-Approve
+    fireEvent.click(screen.getByRole("tab", { name: /Denied \(1\)/i }));
+    await waitFor(() => {
+      expect(screen.getByText("Rahul Nair")).toBeInTheDocument();
+      expect(screen.getAllByText("Denied (1)").length).toBeGreaterThanOrEqual(2);
+      expect(screen.getByRole("button", { name: /Re-Approve/i })).toBeInTheDocument();
+    });
+  });
+
+  test("Admin Teacher Monitoring view displays regularity <80%, previews warning template, and dispatches alerts without PIN", async () => {
+    getUserId.mockReturnValue({ id: "admin-1", name: "Principal Admin", access: "Superadmin" });
+    usePermissions.mockReturnValue({
+      canPerform: () => true,
+    });
+    fetchLessonPlanMonitoringAnalyticsApi.mockResolvedValue({
+      threshold: 80,
+      weeks: [
+        {
+          weekKey: CURRENT_WEEK.weekKey,
+          weekNumber: CURRENT_WEEK.weekNumber,
+          label: CURRENT_WEEK.label,
+          spanLabel: CURRENT_WEEK.spanLabel,
+        },
+      ],
+      summary: {
+        regularTeachers: 0,
+        monitoredTeachers: 1,
+        belowThresholdTeachers: 1,
+        overallComplianceRate: 50,
+        totalUploadedSlots: 1,
+        totalExpectedSlots: 2,
+        unassignedTeachers: 0,
+        alertsSentCount: 0,
+      },
+      teachers: [
+        {
+          teacher: {
+            _id: "teacher-1",
+            name: "Pooja Verma",
+            employeeId: "EMP101",
+            roleLabel: "Teacher",
+            teamLabel: "TGT Science",
+          },
+          activeSlotsCount: 2,
+          activeSlots: [
+            { classId: "cls-7", className: "Class VII", section: "Lily", subject: "Science" },
+            { classId: "cls-7", className: "Class VII", section: "Rose", subject: "Science" },
+          ],
+          expectedSlots: 2,
+          uploadedSlots: 1,
+          missedSlots: 1,
+          complianceRate: 50,
+          belowThreshold: true,
+          tier: "attention",
+          weeklyBreakdown: [
+            { weekKey: CURRENT_WEEK.weekKey, weekNumber: CURRENT_WEEK.weekNumber, expected: 2, uploaded: 1, rate: 50 },
+          ],
+          missingDetails: [
+            { weekKey: CURRENT_WEEK.weekKey, weekLabel: CURRENT_WEEK.label, classId: "cls-7", className: "Class VII", section: "Rose", subject: "Science" },
+          ],
+          lastAlertSentAt: null,
+        },
+      ],
+    });
+
+    renderPage("/lesson-plans/monitoring");
+
+    await waitFor(() => {
+      expect(screen.getByText("Teacher Weekly Planner Monitoring & Regularity")).toBeInTheDocument();
+      expect(screen.getByText("50% Behind (<80%)")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Preview Warning Email/i }));
+    await waitFor(() => {
+      expect(previewComplianceWarningEmailApi).toHaveBeenCalled();
+      expect(screen.getByTitle("Weekly Warning Email Preview")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Notify Below 80% \(1\)/i }));
+    await waitFor(() => {
+      expect(sendComplianceWarningEmailsApi).toHaveBeenCalled();
+    });
   });
 });
