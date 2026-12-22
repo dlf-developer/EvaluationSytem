@@ -903,9 +903,51 @@ const updatePayload = (existingForm, userRole, changes) => {
   return payload;
 };
 
+const resolveEffectiveNotebookRole = (req, existingForm) => {
+  const rawActiveRole = req?.user?.activeRole;
+  const baseAccess =
+    req?.user?.access === "OT" ? "Observer" : req?.user?.access;
+  const effectiveRole =
+    rawActiveRole === "Teacher" || rawActiveRole === "Observer"
+      ? rawActiveRole
+      : baseAccess;
+
+  const hasObserverSubmitFlag = req.body?.isObserverComplete === true;
+  const hasTeacherPayloadFlag =
+    req.body?.isTeacherComplete !== undefined && !hasObserverSubmitFlag;
+
+  const userIdStr = req?.user?.id ? String(req.user.id) : "";
+  const teacherIdStr = existingForm?.teacherID
+    ? String(existingForm.teacherID?._id || existingForm.teacherID)
+    : "";
+  const createdByStr = existingForm?.createdBy
+    ? String(existingForm.createdBy?._id || existingForm.createdBy)
+    : "";
+  const observerIdStr = existingForm?.grenralDetails?.NameofObserver
+    ? String(
+        existingForm.grenralDetails.NameofObserver?._id ||
+          existingForm.grenralDetails.NameofObserver
+      )
+    : "";
+
+  const isAssignedTeacherUser =
+    Boolean(userIdStr) &&
+    (userIdStr === teacherIdStr ||
+      (!existingForm?.isObserverInitiation && userIdStr === createdByStr)) &&
+    userIdStr !== observerIdStr;
+
+  if (
+    effectiveRole === "Teacher" ||
+    (!hasObserverSubmitFlag && (hasTeacherPayloadFlag || isAssignedTeacherUser))
+  ) {
+    return "Teacher";
+  }
+
+  return effectiveRole;
+};
+
 exports.EditUpdateNotebook = async (req, res) => {
     const formId = cleanId(req.params?.id);
-    const userRole = req?.user?.access;
 
     if (!formId || !mongoose.Types.ObjectId.isValid(formId)) {
         return res.status(400).json({ message: "Valid Form ID is required" });
@@ -957,8 +999,9 @@ exports.EditUpdateNotebook = async (req, res) => {
             return res.status(404).json({ message: "Form not found", success: false });
         }
 
+        const targetRole = resolveEffectiveNotebookRole(req, existingForm);
         const isSubmittingObserverPart =
-            userRole === "Observer" || req.body?.isObserverComplete === true;
+            targetRole === "Observer" || req.body?.isObserverComplete === true;
         if (isSubmittingObserverPart && !existingForm.isTeacherComplete) {
             return res.status(400).json({
                 success: false,
@@ -966,7 +1009,7 @@ exports.EditUpdateNotebook = async (req, res) => {
             });
         }
 
-        const payload = updatePayload(existingForm, userRole, changes);
+        const payload = updatePayload(existingForm, targetRole, changes);
         const formDiff = calculateDiff(existingForm, payload);
         let updatedForm = existingForm;
         if (Object.keys(payload).length > 0) {
@@ -1146,13 +1189,17 @@ exports.ReminderFormThree = async (req, res) => {
       return res.status(404).json({ message: "Form not found" });
     }
 
-    const accessRole = UserDetails?.access;
-    if (!["Observer", "Teacher"].includes(accessRole)) {
+    const baseAccess = UserDetails?.access === "OT" ? "Observer" : UserDetails?.access;
+    const activeRole =
+      req?.user?.activeRole === "Teacher" || req?.user?.activeRole === "Observer"
+        ? req.user.activeRole
+        : baseAccess;
+    if (!["Observer", "Teacher"].includes(activeRole)) {
       return res.status(403).json({ message: "Unauthorized access" });
     }
 
-    // Define whether the sender is a Teacher
-    const isTeacher = accessRole === "Teacher";
+    // Define whether the sender is acting as a Teacher
+    const isTeacher = activeRole === "Teacher";
 
     // Determine sender and receiver
     const sender =
@@ -1308,3 +1355,6 @@ exports.addObserverComment = async (req, res) => {
     return res.status(500).json({ success: false, message: "Failed to save comment", error: error.message });
   }
 };
+
+exports.resolveEffectiveNotebookRole = resolveEffectiveNotebookRole;
+exports.updatePayload = updatePayload;

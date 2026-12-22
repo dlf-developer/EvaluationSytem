@@ -3,50 +3,115 @@ import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 
 const prefixURL = 'notebook-checking-proforma'
 
-export const CreateNoteBookForm = createAsyncThunk('CreateNoteBookForm',async (payload) => {
-    const response = await axiosInstanceToken.post(`${prefixURL}/create`,payload);
+const extractThunkError = (err) => {
+  const data = err?.response?.data;
+  if (data && typeof data === "object") {
+    return {
+      ...data,
+      message: data.message || data.error || err?.message || "Request failed.",
+    };
+  }
+  return { message: err?.message || "Request failed." };
+};
+
+export const CreateNoteBookForm = createAsyncThunk(
+  'CreateNoteBookForm',
+  async (payload, { rejectWithValue }) => {
+    try {
+      const response = await axiosInstanceToken.post(`${prefixURL}/create`, payload);
       return response.data;
-  })
+    } catch (err) {
+      return rejectWithValue(extractThunkError(err));
+    }
+  }
+);
 
-  export const GetNoteBookForm = createAsyncThunk('GetNoteBookForm',async (payload) => {
-    const response = await axiosInstanceToken.get(`${prefixURL}/get/${payload}`);
+export const GetNoteBookForm = createAsyncThunk(
+  'GetNoteBookForm',
+  async (payload, { rejectWithValue }) => {
+    try {
+      const response = await axiosInstanceToken.get(`${prefixURL}/get/${payload}`);
       return response.data;
-  })
+    } catch (err) {
+      return rejectWithValue(extractThunkError(err));
+    }
+  }
+);
 
-  export const ObserverNotebookComplete = createAsyncThunk('TeacherNotebookComplete',async (payload) => {
-    const response = await axiosInstanceToken.post(`${prefixURL}/observer/${payload.id}`,payload.data);
+export const ObserverNotebookComplete = createAsyncThunk(
+  'TeacherNotebookComplete',
+  async (payload, { rejectWithValue }) => {
+    try {
+      const response = await axiosInstanceToken.post(`${prefixURL}/observer/${payload.id}`, payload.data);
       return response.data;
-  })
+    } catch (err) {
+      return rejectWithValue(extractThunkError(err));
+    }
+  }
+);
 
-  export const GetcreatedByUser = createAsyncThunk('GetcreatedByUser', async (params = {}) => {
-  const response = await axiosInstanceToken.get(`${prefixURL}/get`, { params });
-  return response.data;
+export const GetcreatedByUser = createAsyncThunk('GetcreatedByUser', async (params = {}, { rejectWithValue }) => {
+  try {
+    const response = await axiosInstanceToken.get(`${prefixURL}/get`, { params });
+    return response.data;
+  } catch (err) {
+    return rejectWithValue(extractThunkError(err));
+  }
 });
 
-export const GetobserverForms = createAsyncThunk('GetobserverForms', async (params = {}) => {
-  const response = await axiosInstanceToken.get(`${prefixURL}/observer/get`, { params });
-  return response.data;
+export const GetobserverForms = createAsyncThunk('GetobserverForms', async (params = {}, { rejectWithValue }) => {
+  try {
+    const response = await axiosInstanceToken.get(`${prefixURL}/observer/get`, { params });
+    return response.data;
+  } catch (err) {
+    return rejectWithValue(extractThunkError(err));
+  }
 });
 
-export const EditNoteBook = createAsyncThunk('EditNoteBook', async (payload) => {
-  const response = await axiosInstanceToken.put(`${prefixURL}/observer/edit/${payload?.id}`, payload.data);
-  return response.data;
+export const EditNoteBook = createAsyncThunk(
+  'EditNoteBook',
+  async (payload, { rejectWithValue }) => {
+    try {
+      const response = await axiosInstanceToken.put(`${prefixURL}/observer/edit/${payload?.id}`, payload.data);
+      return response.data;
+    } catch (err) {
+      return rejectWithValue(extractThunkError(err));
+    }
+  }
+);
+
+export const createInitiate = createAsyncThunk(
+  'createInitiate',
+  async (payload, { rejectWithValue }) => {
+    try {
+      const response = await axiosInstanceToken.post(`${prefixURL}/createInitiate`, payload);
+      return response.data;
+    } catch (err) {
+      return rejectWithValue(extractThunkError(err));
+    }
+  }
+);
+
+export const getNootbookForms = createAsyncThunk('getNootbookForms', async (params = {}, { rejectWithValue }) => {
+  try {
+    const response = await axiosInstanceToken.get(`${prefixURL}/get-all`, { params });
+    return response.data;
+  } catch (err) {
+    return rejectWithValue(extractThunkError(err));
+  }
 });
 
-export const createInitiate = createAsyncThunk('createInitiate', async (payload) => {
-  const response = await axiosInstanceToken.post(`${prefixURL}/createInitiate`, payload);
-  return response.data;
-});
-
-export const getNootbookForms = createAsyncThunk('getNootbookForms', async (params = {}) => {
-  const response = await axiosInstanceToken.get(`${prefixURL}/get-all`, { params });
-  return response.data;
-});
-
-export const updateTeacherReflationFeedback = createAsyncThunk('updateTeacherReflationFeedback', async (payload) => {
-  const response = await axiosInstanceToken.put(`${prefixURL}/teacher/reflation/${payload?.id}`, payload.data);
-  return response.data;
-});
+export const updateTeacherReflationFeedback = createAsyncThunk(
+  'updateTeacherReflationFeedback',
+  async (payload, { rejectWithValue }) => {
+    try {
+      const response = await axiosInstanceToken.put(`${prefixURL}/teacher/reflation/${payload?.id}`, payload.data);
+      return response.data;
+    } catch (err) {
+      return rejectWithValue(extractThunkError(err));
+    }
+  }
+);
 
 const normalizePayload = (payload) => {
   if (Array.isArray(payload)) {

@@ -2,6 +2,7 @@ import React from "react";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import LessonPlansPage from "./LessonPlansPage";
+import LessonPlanPreviewDrawer from "./LessonPlanPreviewDrawer";
 import { buildWeekDescriptor } from "./lessonPlanUtils";
 import {
   fetchClassDetailsForLessonPlansApi,
@@ -865,6 +866,63 @@ describe("LessonPlansPage (Dynamic DB Matrix, Previews, and Permissions)", () =>
     fireEvent.click(screen.getByRole("button", { name: /Notify Below 80% \(1\)/i }));
     await waitFor(() => {
       expect(sendComplianceWarningEmailsApi).toHaveBeenCalled();
+    });
+  });
+
+  test("LessonPlanPreviewDrawer renders structured DOC and DOCX headings, formatted runs, lists, and tables", async () => {
+    fetchLessonPlanPreviewApi.mockResolvedValue({
+      kind: "doc",
+      sections: [
+        { type: "heading", text: "Lesson Objective" },
+        {
+          type: "paragraph",
+          text: "Focus: Light reflection and refraction.",
+          runs: [
+            { text: "Focus: ", bold: true, italic: false, underline: false },
+            { text: "Light reflection and refraction.", bold: false, italic: true, underline: false },
+          ],
+        },
+        { type: "list", text: "Demonstrate mirror activity" },
+        {
+          type: "table",
+          rows: [
+            ["Period", "Activity"],
+            ["Period 1", "Ray diagram lab"],
+          ],
+        },
+      ],
+    });
+
+    render(
+      <LessonPlanPreviewDrawer
+        open
+        plan={{
+          _id: "lp-doc-1",
+          topic: "Optics Weekly Plan",
+          classId: "cls-7",
+          className: "Class VII",
+          sections: ["Rose"],
+          subject: "Science",
+          weekNumber: 20,
+          periods: 3,
+          createdBy: { name: "Pooja Verma" },
+          file: {
+            originalName: "optics-plan.doc",
+            fileType: "doc",
+            size: 18432,
+          },
+        }}
+        classDetails={MOCK_CLASSES}
+        onClose={jest.fn()}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Word Document Preview")).toBeInTheDocument();
+      expect(screen.getByText("Lesson Objective")).toBeInTheDocument();
+      expect(screen.getByText(/Light reflection and refraction\./i)).toBeInTheDocument();
+      expect(screen.getByText("Demonstrate mirror activity")).toBeInTheDocument();
+      expect(screen.getByText("Ray diagram lab")).toBeInTheDocument();
     });
   });
 });

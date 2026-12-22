@@ -22,7 +22,28 @@ import {
   formatFileSize,
   formatTimestampShort,
   getFileBadgeMeta,
+  getFileExtension,
 } from "./lessonPlanUtils";
+
+function renderFormattedRuns(runs, fallbackText) {
+  if (!Array.isArray(runs) || runs.length === 0) {
+    return fallbackText || "";
+  }
+  return runs.map((run, idx) => {
+    let content = run.text;
+    if (!content) return null;
+    if (run.underline) {
+      content = <span className="underline">{content}</span>;
+    }
+    if (run.italic) {
+      content = <em>{content}</em>;
+    }
+    if (run.bold) {
+      content = <strong className="font-semibold text-[#1f1d1a]">{content}</strong>;
+    }
+    return <React.Fragment key={idx}>{content}</React.Fragment>;
+  });
+}
 
 function LessonPlanPreviewDrawer({
   plan,
@@ -43,9 +64,10 @@ function LessonPlanPreviewDrawer({
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const fileType = String(plan?.file?.fileType || "").toLowerCase();
+  const rawNameExt = getFileExtension(plan?.file?.originalName || "").replace(/^\./, "");
+  const fileType = String(plan?.file?.fileType || rawNameExt || "").toLowerCase();
   const isPdf = fileType === "pdf";
-  const isImage = fileType === "image";
+  const isImage = fileType === "image" || ["png", "jpg", "jpeg", "webp", "gif"].includes(fileType);
 
   useEffect(() => {
     if (!open || !plan?._id) return;
@@ -134,7 +156,9 @@ function LessonPlanPreviewDrawer({
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
-      URL.revokeObjectURL(url);
+      setTimeout(() => {
+        URL.revokeObjectURL(url);
+      }, 1000);
     } catch (err) {
       setPreviewError("Failed to download file. Please try again.");
     } finally {
@@ -285,15 +309,20 @@ function LessonPlanPreviewDrawer({
                 />
               </div>
             </div>
-          ) : structuredPreview?.kind === "docx" ? (
+          ) : structuredPreview?.kind === "docx" || structuredPreview?.kind === "doc" ? (
             <div className="bg-white text-[#2D2A26] max-w-3xl mx-auto p-6 md:p-10 rounded-xl border border-stone-200 shadow-xs space-y-3">
-              <div className="border-b border-stone-200 pb-3 mb-4">
-                <div className="text-xs font-semibold uppercase tracking-wide text-[#4A6741]">
-                  Document Preview
+              <div className="border-b border-stone-200 pb-3 mb-4 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-semibold uppercase tracking-wide text-[#4A6741]">
+                    Word Document Preview
+                  </div>
+                  <div className="text-base font-bold text-[#2D2A26] mt-0.5">
+                    {plan.file?.originalName}
+                  </div>
                 </div>
-                <div className="text-base font-bold text-[#2D2A26] mt-0.5">
-                  {plan.file?.originalName}
-                </div>
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#FAFBF9] border border-stone-200 text-[#5C5852]">
+                  {formatFileSize(plan.file?.size)}
+                </span>
               </div>
               {structuredPreview.sections?.length > 0 ? (
                 structuredPreview.sections.map((sec, idx) => {
@@ -303,24 +332,34 @@ function LessonPlanPreviewDrawer({
                         key={idx}
                         className="text-base font-bold text-[#1a4d2e] pt-2"
                       >
-                        {sec.text}
+                        {renderFormattedRuns(sec.runs, sec.text)}
                       </h3>
+                    );
+                  }
+                  if (sec.type === "list") {
+                    return (
+                      <div key={idx} className="flex items-start gap-2.5 pl-2 text-sm leading-relaxed text-[#2D2A26]">
+                        <span className="mt-2 w-1.5 h-1.5 rounded-full bg-[#4A6741] shrink-0" />
+                        <p className="whitespace-pre-wrap flex-1">
+                          {renderFormattedRuns(sec.runs, sec.text)}
+                        </p>
+                      </div>
                     );
                   }
                   if (sec.type === "table") {
                     return (
-                      <div key={idx} className="overflow-x-auto my-3">
-                        <table className="w-full border-collapse text-xs border border-stone-300">
+                      <div key={idx} className="overflow-x-auto my-3 rounded-lg border border-stone-300">
+                        <table className="w-full border-collapse text-xs">
                           <tbody>
                             {sec.rows.map((row, rIdx) => (
                               <tr
                                 key={rIdx}
-                                className={rIdx === 0 ? "bg-[#FAFBF9] font-semibold" : "bg-white"}
+                                className={rIdx === 0 ? "bg-[#FAFBF9] font-semibold text-[#1a4d2e]" : "bg-white"}
                               >
                                 {row.map((cell, cIdx) => (
                                   <td
                                     key={cIdx}
-                                    className="border border-stone-300 px-2.5 py-2 align-top whitespace-pre-wrap"
+                                    className="border border-stone-200 px-3 py-2 align-top whitespace-pre-wrap"
                                   >
                                     {cell || " "}
                                   </td>
@@ -337,14 +376,14 @@ function LessonPlanPreviewDrawer({
                       key={idx}
                       className="text-sm leading-relaxed text-[#2D2A26] whitespace-pre-wrap"
                     >
-                      {sec.text}
+                      {renderFormattedRuns(sec.runs, sec.text)}
                     </p>
                   );
                 })
               ) : (
-                <p className="text-sm text-[#5C5852]">
-                  No readable text paragraphs found inside this DOCX file. You can download the full file below.
-                </p>
+                <div className="rounded-xl bg-[#FAFBF9] border border-stone-200 p-4 text-sm text-[#5C5852]">
+                  No readable text or tables could be extracted from this Word file. Click Download below to open the original file.
+                </div>
               )}
             </div>
           ) : structuredPreview?.kind === "pptx" ? (
@@ -414,7 +453,11 @@ function LessonPlanPreviewDrawer({
                 </div>
               ) : (
                 <p className="text-xs text-[#5C5852] mb-4">
-                  Inline rendering is limited for legacy binary files. Click Download below to view in your desktop app.
+                  {structuredPreview?.kind === "missing"
+                    ? structuredPreview?.message || "Original file is missing from server storage."
+                    : structuredPreview?.encrypted
+                      ? "This legacy Word file is password-protected or encrypted, so inline text preview is unavailable. Download the file to view it."
+                      : "Inline rendering is limited for this legacy binary file. Click Download below to view it in your desktop app."}
                 </p>
               )}
               <Button

@@ -1,10 +1,10 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import ReactPDF, { PDFViewer } from "@react-pdf/renderer";
 import { useDispatch } from "react-redux";
 import { useNavigate, useParams } from "react-router-dom";
 import { useSelector } from "react-redux";
 import { GetSingleWingFrom } from "../../redux/userSlice";
-import { Spin, Tag, Table } from "../../Components/UI";
+import { Spin, Tag, Table, message } from "../../Components/UI";
 import { DownloadOutlined, ArrowLeftOutlined, CalendarOutlined, FileTextOutlined } from "../../Components/UI/Icons";
 import { Check, FileText, Paperclip } from "lucide-react";
 import {
@@ -13,7 +13,7 @@ import {
   Tab, TabPanels, TabPanel, Stat, StatLabel, StatNumber,
 } from "@chakra-ui/react";
 import WingCoordinatorDoc from "./Documents/WingCoordinatorDoc";
-import { mergeReportWithAttachments } from "../../Utils/pdfMerger";
+import { isPdfAttachment, mergeReportWithAttachmentsDetailed } from "../../Utils/pdfMerger";
 import { getAllTimes, getUserId } from "../../Utils/auth";
 import { getForm1Score as form1Score } from "../../Utils/calculateScore";
 import { normalizeFeedbackEntries } from "../../Utils/feedbackHelpers";
@@ -258,6 +258,36 @@ const Form3Card = ({ item, index }) => {
   );
 };
 
+export const getAllAttachments = (reportData) => {
+  const sections = Array.isArray(reportData?.monthlyReport)
+    ? reportData.monthlyReport
+    : Array.isArray(reportData?.report)
+      ? reportData.report
+      : [];
+  const attachments = [];
+  sections.forEach((item) => {
+    if (Array.isArray(item?.files)) {
+      attachments.push(...item.files.filter(Boolean));
+    } else if (item?.files && typeof item.files === "object") {
+      attachments.push(...Object.values(item.files).filter(Boolean));
+    }
+  });
+  return attachments;
+};
+
+const triggerBlobDownload = (blob, fileName) => {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => {
+    URL.revokeObjectURL(url);
+  }, 1000);
+};
+
 // ── Main Report Page ──────────────────────────────────────────────────────────
 function WingCoordinatorReport() {
   const { id } = useParams();
@@ -267,20 +297,9 @@ function WingCoordinatorReport() {
   const [loading, setLoading] = useState(true);
   const [downloading, setDownloading] = useState(false);
   const [mergedPreviewUrl, setMergedPreviewUrl] = useState(null);
-
-  const getAllAttachments = (reportData) => {
-    const attachments = [];
-    if (Array.isArray(reportData?.report)) {
-      reportData.report.forEach((item) => {
-        if (Array.isArray(item?.files)) {
-          attachments.push(...item.files);
-        } else if (item?.files && typeof item.files === "object") {
-          attachments.push(...Object.values(item.files));
-        }
-      });
-    }
-    return attachments;
-  };
+  const [mergedStats, setMergedStats] = useState({ mergedCount: 0, skippedCount: 0 });
+  const mergedBlobRef = useRef(null);
+  const mergeWarningShownRef = useRef(false);
 
   useEffect(() => {
     const load = async () => {
@@ -301,28 +320,41 @@ function WingCoordinatorReport() {
   useEffect(() => {
     let isMounted = true;
     let objectUrl = null;
+    mergedBlobRef.current = null;
+    mergeWarningShownRef.current = false;
 
     const buildPreview = async () => {
       if (!data) return;
       const attachments = getAllAttachments(data);
-      const hasPdfAttachments = attachments.some(
-        (f) =>
-          f?.type === "application/pdf" ||
-          f?.url?.startsWith("data:application/pdf") ||
-          (f?.name || "").toLowerCase().endsWith(".pdf")
-      );
+      const hasPdfAttachments = attachments.some(isPdfAttachment);
 
       if (!hasPdfAttachments) {
-        setMergedPreviewUrl(null);
+        if (isMounted) {
+          setMergedPreviewUrl(null);
+          setMergedStats({ mergedCount: 0, skippedCount: 0 });
+        }
         return;
       }
 
       try {
         const baseBlob = await ReactPDF.pdf(<WingCoordinatorDoc data={data} />).toBlob();
-        const mergedBlob = await mergeReportWithAttachments(baseBlob, attachments);
+        const result = await mergeReportWithAttachmentsDetailed(baseBlob, attachments);
         if (isMounted) {
-          objectUrl = URL.createObjectURL(mergedBlob);
+          mergedBlobRef.current = result.blob;
+          setMergedStats({
+            mergedCount: result.mergedCount,
+            skippedCount: result.skippedAttachments.length,
+          });
+          objectUrl = URL.createObjectURL(result.blob);
           setMergedPreviewUrl(objectUrl);
+
+          if (result.skippedAttachments.length > 0 && !mergeWarningShownRef.current) {
+            mergeWarningShownRef.current = true;
+            const skippedNames = result.skippedAttachments.map((s) => s.name).join(", ");
+            message.warning(
+              `${result.skippedAttachments.length} PDF attachment(s) could not be merged (${skippedNames}). You can download them individually below.`
+            );
+          }
         }
       } catch (err) {
         console.error("Failed to build merged preview:", err);
@@ -338,19 +370,30 @@ function WingCoordinatorReport() {
   }, [data]);
 
   const downloadPDF = async () => {
+    if (downloading || !data) return;
     setDownloading(true);
     try {
-      const baseBlob = await ReactPDF.pdf(<WingCoordinatorDoc data={data} />).toBlob();
-      const allAttachments = getAllAttachments(data);
-      const mergedBlob = await mergeReportWithAttachments(baseBlob, allAttachments);
+      let finalBlob = mergedBlobRef.current;
+      let skipped = [];
 
-      const url = URL.createObjectURL(mergedBlob);
-      const link = document.createElement("a");
-      link.href = url;
+      if (!finalBlob) {
+        const baseBlob = await ReactPDF.pdf(<WingCoordinatorDoc data={data} />).toBlob();
+        const allAttachments = getAllAttachments(data);
+        const result = await mergeReportWithAttachmentsDetailed(baseBlob, allAttachments);
+        finalBlob = result.blob;
+        skipped = result.skippedAttachments;
+        mergedBlobRef.current = finalBlob;
+      }
+
+      if (skipped.length > 0) {
+        const skippedNames = skipped.map((s) => s.name).join(", ");
+        message.warning(
+          `${skipped.length} PDF attachment(s) could not be merged (${skippedNames}).`
+        );
+      }
+
       const pdfName = `Wing-Coordinator-Report-${id}.pdf`;
-      link.download = pdfName;
-      link.click();
-      URL.revokeObjectURL(url);
+      triggerBlobDownload(finalBlob, pdfName);
 
       recordFileDownloadAudit({
         fileName: pdfName,
@@ -360,6 +403,7 @@ function WingCoordinatorReport() {
       });
     } catch (err) {
       console.error("PDF download error:", err);
+      message.error("Failed to generate report PDF.");
     } finally {
       setDownloading(false);
     }
@@ -737,8 +781,20 @@ function WingCoordinatorReport() {
 
             {/* PDF Preview */}
             <Box bg="white" borderRadius="2xl" p={5} boxShadow="sm" borderWidth="1px" borderColor="gray.100">
-              <Flex align="center" justify="space-between" mb={4}>
-                <Heading size="md" color="brand.text">PDF Preview</Heading>
+              <Flex align="center" justify="space-between" mb={4} flexWrap="wrap" gap={2}>
+                <HStack spacing={2.5} align="center">
+                  <Heading size="md" color="brand.text">PDF Preview</Heading>
+                  {mergedStats.mergedCount > 0 && (
+                    <Badge colorScheme="green" borderRadius="full" px={2.5} py={0.5} fontSize="xs">
+                      Merged with {mergedStats.mergedCount} PDF attachment{mergedStats.mergedCount === 1 ? "" : "s"}
+                    </Badge>
+                  )}
+                  {mergedStats.skippedCount > 0 && (
+                    <Badge colorScheme="orange" borderRadius="full" px={2.5} py={0.5} fontSize="xs">
+                      {mergedStats.skippedCount} attachment{mergedStats.skippedCount === 1 ? "" : "s"} skipped
+                    </Badge>
+                  )}
+                </HStack>
                 <Text fontSize="xs" color="gray.400">Scroll to see all pages</Text>
               </Flex>
               <Box borderRadius="xl" overflow="hidden" borderWidth="1px" borderColor="gray.200">

@@ -85,7 +85,7 @@ jest.mock("../../Utils/auth", () => ({
 
 import { getNotebookColumns, getClassroomColumns } from "../../Components/SmartTable/tableColumns";
 import ObserverNotebook from "./FormInside/ObserverNotebook";
-import noteBookReducer from "../../redux/Form/noteBookSlice";
+import noteBookReducer, { EditNoteBook } from "../../redux/Form/noteBookSlice";
 import classroomWalkthroughReducer from "../../redux/Form/classroomWalkthroughSlice";
 
 const makeStore = () =>
@@ -194,5 +194,28 @@ describe("Notebook Checking Step 1 enforcement & Walkthrough Duplicate button", 
     const teacherAction = teacherCols.find((c) => c.key === "action");
     rerender(<MemoryRouter>{teacherAction.render(null, record)}</MemoryRouter>);
     expect(screen.queryByRole("button", { name: /Duplicate/i })).not.toBeInTheDocument();
+  });
+
+  test("EditNoteBook thunk surfaces backend 400 message via rejectWithValue", async () => {
+    mockPut.mockRejectedValueOnce({
+      message: "Request failed with status code 400",
+      response: {
+        status: 400,
+        data: {
+          success: false,
+          message: "Teacher must complete Step 1 before the Observer can submit Step 2.",
+        },
+      },
+    });
+
+    const store = makeStore();
+    const action = await store.dispatch(
+      EditNoteBook({ id: "nb_1", data: { isTeacherComplete: true } })
+    );
+
+    expect(action.meta.requestStatus).toBe("rejected");
+    expect(action.payload?.message).toBe(
+      "Teacher must complete Step 1 before the Observer can submit Step 2."
+    );
   });
 });

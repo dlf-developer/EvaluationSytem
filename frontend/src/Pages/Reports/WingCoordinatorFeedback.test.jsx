@@ -104,7 +104,7 @@ jest.mock("@chakra-ui/react", () => {
   };
 });
 
-import { Form1Card, Form5Card } from "./WingCoordinatorReport";
+import { Form1Card, Form5Card, getAllAttachments } from "./WingCoordinatorReport";
 import { getForm1Score } from "../../Utils/calculateScore";
 import WingCoordinatorDoc from "./Documents/WingCoordinatorDoc";
 
@@ -354,5 +354,38 @@ describe("Fortnightly Monitor (form1) OutOf calculation in Monthly Report", () =
     );
     expect(screen.getByText("2 / 2")).toBeInTheDocument();
     expect(screen.getByText("1.5 / 3")).toBeInTheDocument();
+  });
+
+  test("getAllAttachments extracts uploaded files from monthlyReport array and object maps", () => {
+    const files = getAllAttachments({
+      monthlyReport: [
+        {
+          question: "Monthly Annexure",
+          files: [
+            { name: "timetable.pdf", type: "application/pdf", url: "data:application/pdf;base64,JVBERi0=" },
+            null,
+          ],
+        },
+        {
+          question: "Subject Tracker",
+          files: {
+            0: { name: "tracker.pdf", type: "application/pdf", url: "data:application/pdf;base64,JVBERi0=" },
+          },
+        },
+      ],
+    });
+
+    expect(files).toHaveLength(2);
+    expect(files.map((f) => f.name)).toEqual(["timetable.pdf", "tracker.pdf"]);
+
+    const legacyFiles = getAllAttachments({
+      report: [
+        {
+          files: [{ name: "legacy.pdf", type: "application/pdf", url: "data:application/pdf;base64,JVBERi0=" }],
+        },
+      ],
+    });
+    expect(legacyFiles).toHaveLength(1);
+    expect(legacyFiles[0].name).toBe("legacy.pdf");
   });
 });
