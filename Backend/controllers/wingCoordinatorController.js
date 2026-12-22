@@ -5,6 +5,7 @@ const Form3 = require("../models/Form3");
 const Weekly4Form = require("../models/Weekly4Form");
 const CoScholastic = require("../models/CoScholastic");
 const { pickAllowed, isValidObjectId, isSuperadmin, isObserverOrAdmin } = require("../utils/securityHelpers");
+const { convertOfficeBufferToPdf } = require("../utils/lessonPlanPreview");
 
 const WING_UPDATABLE_FIELDS = [
     "formName",
@@ -260,6 +261,42 @@ const duplicateWingCoordinator = async (req, res) => {
     }
 };
 
+// Convert base64 .doc / .docx / .ppt / .pptx attachment into a real PDF for inline Office preview
+const previewOfficeAttachmentAsPdf = async (req, res) => {
+    try {
+        const { dataUri, fileName } = req.body || {};
+        if (!dataUri || typeof dataUri !== 'string') {
+            return res.status(400).json({ success: false, message: 'Document payload is required.' });
+        }
+        const b64Idx = dataUri.indexOf('base64,');
+        const rawB64 = (b64Idx !== -1 ? dataUri.slice(b64Idx + 7) : dataUri).replace(/\s+/g, '');
+        const buffer = Buffer.from(rawB64, 'base64');
+        if (!buffer || buffer.length === 0) {
+            return res.status(400).json({ success: false, message: 'Empty document payload.' });
+        }
+
+        const pdfBuf = await convertOfficeBufferToPdf(buffer, fileName || 'attachment.doc');
+        if (!pdfBuf || pdfBuf.length === 0) {
+            return res.status(404).json({
+                success: false,
+                code: 'PDF_CONVERSION_UNAVAILABLE',
+                message: 'Native PDF conversion is unavailable on this host.',
+            });
+        }
+
+        res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader('Content-Disposition', 'inline; filename="preview.pdf"');
+        return res.status(200).send(pdfBuf);
+    } catch (error) {
+        console.error('Error converting Office attachment:', error);
+        return res.status(500).json({
+            success: false,
+            message: 'Failed to convert Office attachment.',
+            error: error.message,
+        });
+    }
+};
+
 // Export all functions
 module.exports = {
     publishWingCoordinator,
@@ -271,4 +308,5 @@ module.exports = {
     getSingleWingCoordinatorById,
     syncWingCoordinator,
     duplicateWingCoordinator,
+    previewOfficeAttachmentAsPdf,
 };

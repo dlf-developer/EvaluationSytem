@@ -9,6 +9,7 @@ import {
   FileText,
   ShieldCheck,
   Sparkles,
+  MessageSquare,
 } from "lucide-react";
 import {
   Button,
@@ -20,7 +21,6 @@ import {
   message,
 } from "../../Components/UI";
 import {
-  STIMULUS_OPTIONS,
   formatClassCoverage,
   formatFileSize,
   formatTimestampShort,
@@ -45,6 +45,7 @@ function LessonPlanForm({
   onViewPlan,
   onEditPlan,
   onDownloadPlan,
+  onCommentPlan,
 }) {
   const fileInputRef = useRef(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -69,12 +70,6 @@ function LessonPlanForm({
   );
   const [topic, setTopic] = useState(initialPlan?.topic || "");
   const [periods, setPeriods] = useState(initialPlan?.periods || 5);
-  const [stimuli, setStimuli] = useState(
-    Array.isArray(initialPlan?.stimuli) ? initialPlan.stimuli : []
-  );
-  const [stimulusDetails, setStimulusDetails] = useState(
-    initialPlan?.stimulusDetails || ""
-  );
   const [selectedFile, setSelectedFile] = useState(null);
 
   const approvedSlotSet = useMemo(() => {
@@ -218,15 +213,6 @@ function LessonPlanForm({
   const someSectionsChecked =
     sections.length > 0 && !allSectionsChecked;
 
-  const toggleStimulus = (stimName) => {
-    setStimuli((prev) =>
-      prev.includes(stimName)
-        ? prev.filter((item) => item !== stimName)
-        : [...prev, stimName]
-    );
-    setFormError("");
-  };
-
   const handleFilePick = (file) => {
     if (!file) return;
     const result = validateLessonPlanFile(file);
@@ -267,7 +253,6 @@ function LessonPlanForm({
     if (!sections.length) missing.push("at least one section");
     if (!topic.trim()) missing.push("topic");
     if (!periods || periods < 1 || periods > 20) missing.push("period count (1-20)");
-    if (!stimuli.length) missing.push("at least one stimulus");
     if (mode === "create" && !selectedFile) missing.push("lesson plan file");
 
     if (missing.length > 0) {
@@ -289,8 +274,6 @@ function LessonPlanForm({
       fd.append("sections", JSON.stringify(sections));
       fd.append("topic", topic.trim());
       fd.append("periods", String(periods));
-      fd.append("stimuli", JSON.stringify(stimuli));
-      fd.append("stimulusDetails", stimulusDetails.trim());
       if (selectedFile) {
         fd.append("file", selectedFile);
       }
@@ -299,8 +282,6 @@ function LessonPlanForm({
 
       if (mode === "create") {
         setTopic("");
-        setStimuli([]);
-        setStimulusDetails("");
         setSelectedFile(null);
         if (fileInputRef.current) fileInputRef.current.value = "";
       }
@@ -599,42 +580,6 @@ function LessonPlanForm({
         </div>
       </div>
 
-      {/* Row 5: Triggers / Stimulus + Details */}
-      <div className="rounded-xl border border-stone-200 bg-[#FAFBF9] p-4 space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-[#5C5852]">
-            Triggers / stimulus
-          </span>
-          <span className="text-[11px] text-[#5C5852]">Select one or more</span>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {STIMULUS_OPTIONS.map((stim) => {
-            const active = stimuli.includes(stim);
-            return (
-              <button
-                key={stim}
-                type="button"
-                aria-pressed={active}
-                onClick={() => toggleStimulus(stim)}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold border transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1a4d2e]/30 ${
-                  active
-                    ? "bg-[#1a4d2e] text-white border-[#1a4d2e] shadow-2xs"
-                    : "bg-white text-[#5C5852] border-stone-200 hover:border-[#4A6741] hover:text-[#2D2A26]"
-                }`}
-              >
-                {stim}
-              </button>
-            );
-          })}
-        </div>
-        <Input
-          value={stimulusDetails}
-          onChange={(e) => setStimulusDetails(e.target.value)}
-          placeholder="Stimulus details, e.g. torch and mirror demo"
-          aria-label="Stimulus details"
-        />
-      </div>
-
       {formError && (
         <div
           role="alert"
@@ -784,6 +729,15 @@ function LessonPlanForm({
                         onClick={() => onViewPlan?.(plan)}
                       >
                         View
+                      </Button>
+                      <Button
+                        size="small"
+                        icon={<MessageSquare className="w-3.5 h-3.5" />}
+                        onClick={() => onCommentPlan?.(plan)}
+                      >
+                        {Array.isArray(plan.comments) && plan.comments.length > 0
+                          ? `Comment (${plan.comments.length})`
+                          : "Comment"}
                       </Button>
                       <Button
                         size="small"

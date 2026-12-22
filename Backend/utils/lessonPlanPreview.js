@@ -1,5 +1,150 @@
 const fs = require('fs');
+const path = require('path');
+const os = require('os');
+const crypto = require('crypto');
 const zlib = require('zlib');
+const { execFile } = require('child_process');
+const { promisify } = require('util');
+
+const execFileAsync = promisify(execFile);
+
+let cachedLibreOfficeBin;
+async function findLibreOfficeBinary() {
+  if (cachedLibreOfficeBin !== undefined) return cachedLibreOfficeBin;
+  const candidates = [
+    process.env.LIBREOFFICE_BIN,
+    '/usr/bin/soffice',
+    '/usr/bin/libreoffice',
+    '/usr/local/bin/soffice',
+    '/Applications/LibreOffice.app/Contents/MacOS/soffice',
+  ].filter(Boolean);
+
+  for (const bin of candidates) {
+    if (fs.existsSync(bin)) {
+      cachedLibreOfficeBin = bin;
+      return bin;
+    }
+  }
+
+  for (const cmd of ['soffice', 'libreoffice']) {
+    try {
+      const { stdout } = await execFileAsync('which', [cmd], { timeout: 3000 });
+      const resolved = String(stdout || '').trim();
+      if (resolved && fs.existsSync(resolved)) {
+        cachedLibreOfficeBin = resolved;
+        return resolved;
+      }
+    } catch (_) {
+      // try next candidate
+    }
+  }
+
+  cachedLibreOfficeBin = null;
+  return null;
+}
+
+/**
+ * Converts a disk-stored Office document (.doc, .docx, .ppt, .pptx, .rtf, .odt)
+ * into a cached PDF using LibreOffice headless mode so embedded images, fonts,
+ * tables, and Microsoft Office pagination stay identical.
+ */
+async function convertOfficeFileToPdf(fullPath) {
+  if (!fullPath || !fs.existsSync(fullPath)) return null;
+  const soffice = await findLibreOfficeBinary();
+  if (!soffice) return null;
+
+  const stat = fs.statSync(fullPath);
+  const cacheDir = path.join(path.dirname(fullPath), '.preview-cache');
+  if (!fs.existsSync(cacheDir)) {
+    fs.mkdirSync(cacheDir, { recursive: true });
+  }
+
+  const baseName = path.basename(fullPath, path.extname(fullPath));
+  const cacheKey = `${baseName}-${stat.size}-${Math.round(stat.mtimeMs)}`;
+  const cachedPdfPath = path.join(cacheDir, `${cacheKey}.pdf`);
+  if (fs.existsSync(cachedPdfPath)) {
+    return cachedPdfPath;
+  }
+
+  const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lo-lp-'));
+  const profileDir = path.join(workDir, 'profile');
+  try {
+    await execFileAsync(
+      soffice,
+      [
+        '--headless',
+        '--nologo',
+        '--nodefault',
+        '--norestore',
+        `-env:UserInstallation=file://${profileDir}`,
+        '--convert-to',
+        'pdf',
+        '--outdir',
+        workDir,
+        fullPath,
+      ],
+      { timeout: 30000 }
+    );
+
+    const producedPdf = path.join(workDir, `${baseName}.pdf`);
+    if (fs.existsSync(producedPdf)) {
+      fs.copyFileSync(producedPdf, cachedPdfPath);
+      return cachedPdfPath;
+    }
+
+    const anyPdf = fs.readdirSync(workDir).find((f) => f.toLowerCase().endsWith('.pdf'));
+    if (anyPdf) {
+      fs.copyFileSync(path.join(workDir, anyPdf), cachedPdfPath);
+      return cachedPdfPath;
+    }
+    return null;
+  } finally {
+    fs.rmSync(workDir, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Converts an in-memory Office Buffer (.doc, .docx, .ppt, .pptx) to a PDF Buffer
+ * when LibreOffice is installed on the host.
+ */
+async function convertOfficeBufferToPdf(buffer, originalName = 'document.doc') {
+  if (!Buffer.isBuffer(buffer) || buffer.length === 0) return null;
+  const soffice = await findLibreOfficeBinary();
+  if (!soffice) return null;
+
+  const hash = crypto.createHash('sha1').update(buffer).digest('hex').slice(0, 16);
+  const ext = path.extname(originalName || '').toLowerCase() || '.doc';
+  const workDir = fs.mkdtempSync(path.join(os.tmpdir(), `lo-buf-${hash}-`));
+  const inputPath = path.join(workDir, `input${ext}`);
+  const profileDir = path.join(workDir, 'profile');
+
+  try {
+    fs.writeFileSync(inputPath, buffer);
+    await execFileAsync(
+      soffice,
+      [
+        '--headless',
+        '--nologo',
+        '--nodefault',
+        '--norestore',
+        `-env:UserInstallation=file://${profileDir}`,
+        '--convert-to',
+        'pdf',
+        '--outdir',
+        workDir,
+        inputPath,
+      ],
+      { timeout: 30000 }
+    );
+    const outPdf = path.join(workDir, 'input.pdf');
+    if (fs.existsSync(outPdf)) {
+      return fs.readFileSync(outPdf);
+    }
+    return null;
+  } finally {
+    fs.rmSync(workDir, { recursive: true, force: true });
+  }
+}
 
 /**
  * Decode common named, decimal, and hex XML entities into UTF-8 text.
@@ -940,4 +1085,7 @@ module.exports = {
   parseRtfPreview,
   parseHtmlDocPreview,
   buildLessonPlanPreview,
+  findLibreOfficeBinary,
+  convertOfficeFileToPdf,
+  convertOfficeBufferToPdf,
 };

@@ -63,6 +63,13 @@ export const fetchLessonPlanPreviewApi = async (id) => {
   throw new Error(res?.data?.message || "Failed to load file preview.");
 };
 
+export const fetchLessonPlanPreviewPdfBlobApi = async (id) => {
+  const res = await instance.get(`/lesson-plans/${id}/preview-pdf`, {
+    responseType: "blob",
+  });
+  return res.data;
+};
+
 export const fetchMyLessonPlanAssignmentsApi = async () => {
   const res = await instance.get("/lesson-plans/assignments/my");
   if (res?.data?.success) {
@@ -133,4 +140,20 @@ export const sendComplianceWarningEmailsApi = async (payload = {}) => {
     return res.data;
   }
   throw new Error(res?.data?.message || "Failed to send compliance warning emails.");
+};
+
+export const fetchLessonPlanCommentsApi = async (id) => {
+  const res = await instance.get(`/lesson-plans/${id}/comments`);
+  if (res?.data?.success && Array.isArray(res?.data?.data)) {
+    return res.data.data;
+  }
+  throw new Error(res?.data?.message || "Failed to load lesson plan comments.");
+};
+
+export const addLessonPlanCommentApi = async (id, text) => {
+  const res = await instance.post(`/lesson-plans/${id}/comments`, { text });
+  if (res?.data?.success && res?.data?.data) {
+    return res.data;
+  }
+  throw new Error(res?.data?.message || "Failed to post comment.");
 };

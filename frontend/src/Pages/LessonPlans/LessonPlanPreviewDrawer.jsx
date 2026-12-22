@@ -12,11 +12,15 @@ import {
   Clock,
   Layers,
   User,
+  MessageSquare,
 } from "lucide-react";
-import { Button, Modal, Spin } from "../../Components/UI";
+import { Button, Modal, Spin, message } from "../../Components/UI";
 import {
+  addLessonPlanCommentApi,
+  fetchLessonPlanCommentsApi,
   fetchLessonPlanFileBlobApi,
   fetchLessonPlanPreviewApi,
+  fetchLessonPlanPreviewPdfBlobApi,
 } from "../../redux/lessonPlansApi";
 import {
   formatFileSize,
@@ -24,25 +28,29 @@ import {
   getFileBadgeMeta,
   getFileExtension,
 } from "./lessonPlanUtils";
+import OfficeDocumentViewer from "../../Components/Common/OfficeDocumentViewer";
+import LessonPlanCommentsPanel from "./LessonPlanCommentsPanel";
 
-function renderFormattedRuns(runs, fallbackText) {
-  if (!Array.isArray(runs) || runs.length === 0) {
-    return fallbackText || "";
+async function extractAxiosErrorMessage(err, fallback = "Unable to load file preview.") {
+  const data = err?.response?.data;
+  if (typeof Blob !== "undefined" && data instanceof Blob) {
+    try {
+      const txt =
+        typeof data.text === "function"
+          ? await data.text()
+          : await new Promise((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(String(reader.result || ""));
+              reader.onerror = () => reject(reader.error);
+              reader.readAsText(data);
+            });
+      const parsed = JSON.parse(txt);
+      if (parsed?.message) return parsed.message;
+    } catch (_) {
+      // ignore non-JSON blob error body
+    }
   }
-  return runs.map((run, idx) => {
-    let content = run.text;
-    if (!content) return null;
-    if (run.underline) {
-      content = <span className="underline">{content}</span>;
-    }
-    if (run.italic) {
-      content = <em>{content}</em>;
-    }
-    if (run.bold) {
-      content = <strong className="font-semibold text-[#1f1d1a]">{content}</strong>;
-    }
-    return <React.Fragment key={idx}>{content}</React.Fragment>;
-  });
+  return data?.message || err?.message || fallback;
 }
 
 function LessonPlanPreviewDrawer({
@@ -51,6 +59,8 @@ function LessonPlanPreviewDrawer({
   onClose,
   onEdit,
   onDelete,
+  onPlanUpdated,
+  initialCommentsOpen = false,
   canEdit = false,
   canDelete = false,
   classDetails = [],
@@ -58,16 +68,24 @@ function LessonPlanPreviewDrawer({
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [previewError, setPreviewError] = useState("");
   const [blobUrl, setBlobUrl] = useState("");
+  const [docxBlob, setDocxBlob] = useState(null);
   const [structuredPreview, setStructuredPreview] = useState(null);
   const [imageZoomed, setImageZoomed] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [commentsOpen, setCommentsOpen] = useState(Boolean(initialCommentsOpen));
+  const [comments, setComments] = useState(
+    Array.isArray(plan?.comments) ? plan.comments : []
+  );
+  const [loadingComments, setLoadingComments] = useState(false);
 
   const rawNameExt = getFileExtension(plan?.file?.originalName || "").replace(/^\./, "");
   const fileType = String(plan?.file?.fileType || rawNameExt || "").toLowerCase();
   const isPdf = fileType === "pdf";
   const isImage = fileType === "image" || ["png", "jpg", "jpeg", "webp", "gif"].includes(fileType);
+  const isDocx = fileType === "docx";
+  const isOfficeDoc = ["doc", "docx", "ppt", "pptx"].includes(fileType);
 
   useEffect(() => {
     if (!open || !plan?._id) return;
@@ -78,6 +96,7 @@ function LessonPlanPreviewDrawer({
     setLoadingPreview(true);
     setPreviewError("");
     setBlobUrl("");
+    setDocxBlob(null);
     setStructuredPreview(null);
     setImageZoomed(false);
 
@@ -88,18 +107,48 @@ function LessonPlanPreviewDrawer({
           if (!active) return;
           createdObjectUrl = URL.createObjectURL(blob);
           setBlobUrl(createdObjectUrl);
+        } else if (isOfficeDoc) {
+          // 1. Prefer LibreOffice native PDF conversion so .doc/.docx/.ppt/.pptx open exactly like PDF pages
+          let convertedPdfBlob = null;
+          if (typeof fetchLessonPlanPreviewPdfBlobApi === "function") {
+            try {
+              const candidate = await fetchLessonPlanPreviewPdfBlobApi(plan._id);
+              if (candidate && (!candidate.type || candidate.type === "application/pdf")) {
+                convertedPdfBlob = candidate;
+              }
+            } catch (_) {
+              // Server lacks LibreOffice or conversion unavailable — fall through to client-side viewer
+            }
+          }
+
+          if (!active) return;
+          if (convertedPdfBlob) {
+            createdObjectUrl = URL.createObjectURL(convertedPdfBlob);
+            setBlobUrl(createdObjectUrl);
+            return;
+          }
+
+          // 2. For .docx without server LibreOffice, render exact binary pages in browser via docx-preview
+          if (isDocx) {
+            const rawBlob = await fetchLessonPlanFileBlobApi(plan._id, false);
+            if (!active) return;
+            setDocxBlob(rawBlob);
+            return;
+          }
+
+          // 3. Fallback for legacy .doc/.ppt on hosts without LibreOffice
+          const preview = await fetchLessonPlanPreviewApi(plan._id);
+          if (!active) return;
+          setStructuredPreview(preview);
         } else {
           const preview = await fetchLessonPlanPreviewApi(plan._id);
           if (!active) return;
           setStructuredPreview(preview);
         }
       } catch (err) {
+        const msg = await extractAxiosErrorMessage(err, "Unable to load file preview.");
         if (!active) return;
-        setPreviewError(
-          err?.response?.data?.message ||
-            err?.message ||
-            "Unable to load file preview."
-        );
+        setPreviewError(msg);
       } finally {
         if (active) setLoadingPreview(false);
       }
@@ -113,7 +162,31 @@ function LessonPlanPreviewDrawer({
         URL.revokeObjectURL(createdObjectUrl);
       }
     };
-  }, [open, plan?._id, plan?.updatedAt, isPdf, isImage]);
+  }, [open, plan?._id, plan?.updatedAt, isPdf, isImage, isDocx, isOfficeDoc]);
+
+  useEffect(() => {
+    if (!open || !plan?._id) return;
+    setCommentsOpen(Boolean(initialCommentsOpen));
+    setComments(Array.isArray(plan?.comments) ? plan.comments : []);
+
+    let active = true;
+    setLoadingComments(true);
+    fetchLessonPlanCommentsApi(plan._id)
+      .then((list) => {
+        if (!active) return;
+        setComments(Array.isArray(list) ? list : []);
+      })
+      .catch(() => {
+        // Fallback silently to plan.comments embedded in payload
+      })
+      .finally(() => {
+        if (active) setLoadingComments(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [open, plan?._id, plan?.comments, initialCommentsOpen]);
 
   useEffect(() => {
     if (!open) return;
@@ -160,7 +233,8 @@ function LessonPlanPreviewDrawer({
         URL.revokeObjectURL(url);
       }, 1000);
     } catch (err) {
-      setPreviewError("Failed to download file. Please try again.");
+      const msg = await extractAxiosErrorMessage(err, "Failed to download file. Please try again.");
+      setPreviewError(msg);
     } finally {
       setIsDownloading(false);
     }
@@ -177,6 +251,20 @@ function LessonPlanPreviewDrawer({
     }
   };
 
+  const handleAddComment = async (text) => {
+    if (!plan?._id) return;
+    const res = await addLessonPlanCommentApi(plan._id, text);
+    const nextComments = Array.isArray(res?.data?.comments)
+      ? res.data.comments
+      : [...comments, res?.data?.comment].filter(Boolean);
+    setComments(nextComments);
+    const updatedPlan = res?.data?.plan
+      ? res.data.plan
+      : { ...plan, comments: nextComments };
+    onPlanUpdated?.(updatedPlan);
+    message.success(res?.message || "Comment added to timeline.");
+  };
+
   const drawerNode = (
     <div
       className="fixed inset-0 z-[1000] flex justify-end bg-black/50 backdrop-blur-[2px]"
@@ -189,7 +277,11 @@ function LessonPlanPreviewDrawer({
       aria-modal="true"
       aria-labelledby="lp-preview-title"
     >
-      <div className="w-full max-w-4xl h-full bg-white border-l border-stone-200 shadow-2xl flex flex-col">
+      <div
+        className={`w-full ${
+          commentsOpen ? "max-w-6xl" : "max-w-4xl"
+        } h-full bg-white border-l border-stone-200 shadow-2xl flex flex-col transition-all duration-200`}
+      >
         {/* Header */}
         <div className="px-6 py-4 border-b border-stone-200 bg-[#FAFBF9] flex items-start justify-between gap-4">
           <div className="min-w-0">
@@ -255,8 +347,9 @@ function LessonPlanPreviewDrawer({
           </button>
         </div>
 
-        {/* Viewer Body */}
-        <div className="flex-1 overflow-y-auto bg-[#F5F0E8]/60 p-4 md:p-6">
+        {/* Viewer Body + Optional Comment Timeline Split */}
+        <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
+        <div className="flex-1 min-w-0 overflow-y-auto bg-[#F5F0E8]/60 p-4 md:p-6">
           {loadingPreview ? (
             <div className="h-full min-h-[360px] flex flex-col items-center justify-center gap-3 text-[#5C5852]">
               <Spin size="large" />
@@ -278,14 +371,21 @@ function LessonPlanPreviewDrawer({
                 Download Original File
               </Button>
             </div>
-          ) : isPdf && blobUrl ? (
+          ) : (isPdf || isOfficeDoc) && blobUrl ? (
             <div className="h-full min-h-[580px] bg-white rounded-xl border border-stone-200 overflow-hidden shadow-xs">
               <iframe
-                title={plan.file?.originalName || "Lesson Plan PDF Preview"}
+                title={plan.file?.originalName || "Lesson Plan Document Preview"}
                 src={blobUrl}
                 className="w-full h-full min-h-[580px] border-0 bg-white"
               />
             </div>
+          ) : isDocx && docxBlob ? (
+            <OfficeDocumentViewer
+              documentSource={docxBlob}
+              fileName={plan.file?.originalName || "Lesson-Plan.docx"}
+              onDownload={handleDownload}
+              downloading={isDownloading}
+            />
           ) : isImage && blobUrl ? (
             <div className="bg-white rounded-xl border border-stone-200 p-4 shadow-xs flex flex-col items-center">
               <div className="w-full flex justify-end mb-3">
@@ -310,81 +410,31 @@ function LessonPlanPreviewDrawer({
               </div>
             </div>
           ) : structuredPreview?.kind === "docx" || structuredPreview?.kind === "doc" ? (
-            <div className="bg-white text-[#2D2A26] max-w-3xl mx-auto p-6 md:p-10 rounded-xl border border-stone-200 shadow-xs space-y-3">
-              <div className="border-b border-stone-200 pb-3 mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div className="max-w-2xl mx-auto bg-white rounded-2xl border border-stone-200 p-6 shadow-xs">
+              <div className="flex items-center gap-3 mb-4">
+                <div className="w-10 h-10 rounded-xl bg-[#4A6741]/10 text-[#1a4d2e] flex items-center justify-center shrink-0">
+                  <FileText className="w-5 h-5" />
+                </div>
                 <div>
-                  <div className="text-xs font-semibold uppercase tracking-wide text-[#4A6741]">
-                    Word Document Preview
-                  </div>
-                  <div className="text-base font-bold text-[#2D2A26] mt-0.5">
+                  <h3 className="text-base font-bold text-[#2D2A26]">
                     {plan.file?.originalName}
-                  </div>
+                  </h3>
+                  <p className="text-xs text-[#5C5852]">
+                    {formatFileSize(plan.file?.size)} · Word document
+                  </p>
                 </div>
-                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#FAFBF9] border border-stone-200 text-[#5C5852]">
-                  {formatFileSize(plan.file?.size)}
-                </span>
               </div>
-              {structuredPreview.sections?.length > 0 ? (
-                structuredPreview.sections.map((sec, idx) => {
-                  if (sec.type === "heading") {
-                    return (
-                      <h3
-                        key={idx}
-                        className="text-base font-bold text-[#1a4d2e] pt-2"
-                      >
-                        {renderFormattedRuns(sec.runs, sec.text)}
-                      </h3>
-                    );
-                  }
-                  if (sec.type === "list") {
-                    return (
-                      <div key={idx} className="flex items-start gap-2.5 pl-2 text-sm leading-relaxed text-[#2D2A26]">
-                        <span className="mt-2 w-1.5 h-1.5 rounded-full bg-[#4A6741] shrink-0" />
-                        <p className="whitespace-pre-wrap flex-1">
-                          {renderFormattedRuns(sec.runs, sec.text)}
-                        </p>
-                      </div>
-                    );
-                  }
-                  if (sec.type === "table") {
-                    return (
-                      <div key={idx} className="overflow-x-auto my-3 rounded-lg border border-stone-300">
-                        <table className="w-full border-collapse text-xs">
-                          <tbody>
-                            {sec.rows.map((row, rIdx) => (
-                              <tr
-                                key={rIdx}
-                                className={rIdx === 0 ? "bg-[#FAFBF9] font-semibold text-[#1a4d2e]" : "bg-white"}
-                              >
-                                {row.map((cell, cIdx) => (
-                                  <td
-                                    key={cIdx}
-                                    className="border border-stone-200 px-3 py-2 align-top whitespace-pre-wrap"
-                                  >
-                                    {cell || " "}
-                                  </td>
-                                ))}
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    );
-                  }
-                  return (
-                    <p
-                      key={idx}
-                      className="text-sm leading-relaxed text-[#2D2A26] whitespace-pre-wrap"
-                    >
-                      {renderFormattedRuns(sec.runs, sec.text)}
-                    </p>
-                  );
-                })
-              ) : (
-                <div className="rounded-xl bg-[#FAFBF9] border border-stone-200 p-4 text-sm text-[#5C5852]">
-                  No readable text or tables could be extracted from this Word file. Click Download below to open the original file.
-                </div>
-              )}
+              <p className="text-xs text-[#5C5852] mb-4">
+                Full visual document preview is unavailable in this environment for this legacy .doc format. Click Download below to open the original document in Microsoft Word.
+              </p>
+              <Button
+                type="primary"
+                icon={<Download className="w-4 h-4" />}
+                onClick={handleDownload}
+                loading={isDownloading}
+              >
+                Download File
+              </Button>
             </div>
           ) : structuredPreview?.kind === "pptx" ? (
             <div className="max-w-3xl mx-auto space-y-4">
@@ -472,9 +522,19 @@ function LessonPlanPreviewDrawer({
           )}
         </div>
 
+        {commentsOpen && (
+          <LessonPlanCommentsPanel
+            comments={comments}
+            loading={loadingComments}
+            onSubmitComment={handleAddComment}
+            onClose={() => setCommentsOpen(false)}
+          />
+        )}
+        </div>
+
         {/* Footer Actions */}
         <div className="px-6 py-3.5 border-t border-stone-200 bg-white flex flex-wrap items-center justify-between gap-3">
-          <div className="text-xs text-[#5C5852] truncate max-w-full sm:max-w-[50%]">
+          <div className="text-xs text-[#5C5852] truncate max-w-full sm:max-w-[40%]">
             <span className="font-semibold text-[#2D2A26]">
               {plan.file?.originalName}
             </span>{" "}
@@ -501,6 +561,13 @@ function LessonPlanPreviewDrawer({
                 Delete
               </Button>
             )}
+            <Button
+              type={commentsOpen ? "secondary" : "default"}
+              icon={<MessageSquare className="w-3.5 h-3.5" />}
+              onClick={() => setCommentsOpen((prev) => !prev)}
+            >
+              {comments.length > 0 ? `Comment (${comments.length})` : "Comment"}
+            </Button>
             <Button
               type="primary"
               icon={<Download className="w-4 h-4" />}

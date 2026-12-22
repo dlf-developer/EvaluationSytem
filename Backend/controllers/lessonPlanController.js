@@ -20,7 +20,10 @@ const {
   LESSON_PLAN_UPLOAD_DIR,
   removeUploadedFileFromDisk,
 } = require('../utils/multipartUpload');
-const { buildLessonPlanPreview } = require('../utils/lessonPlanPreview');
+const {
+  buildLessonPlanPreview,
+  convertOfficeFileToPdf,
+} = require('../utils/lessonPlanPreview');
 
 function parseStringArrayField(rawVal) {
   if (!rawVal) return [];
@@ -142,7 +145,24 @@ function filterPlanForNonAdmin(plan, approvedSlotSet) {
   return {
     ...plan,
     sections: matchedSections,
+    comments: sortCommentsChronologically(plan.comments),
   };
+}
+
+function sortCommentsChronologically(comments = []) {
+  if (!Array.isArray(comments)) return [];
+  return [...comments].sort((a, b) => {
+    const tA = new Date(a?.createdAt || 0).getTime();
+    const tB = new Date(b?.createdAt || 0).getTime();
+    return tA - tB;
+  });
+}
+
+async function assertUserCanAccessPlanFile(req, plan) {
+  if (isSuperadmin(req.user)) return true;
+  const approved = await getApprovedAssignmentsForUser(req.user?.id || req.user?._id);
+  const approvedSlotSet = buildApprovedSlotSet(approved);
+  return planHasApprovedSlot(plan, approvedSlotSet);
 }
 
 function areAllSectionsApproved(approvedSlotSet, classId, sections, subject) {
@@ -234,11 +254,15 @@ exports.getLessonPlans = async (req, res) => {
     const rawPlans = await LessonPlan.find(filter)
       .populate('createdBy', 'name email access employeeId designation')
       .populate('updatedBy', 'name email access')
+      .populate('comments.createdBy', 'name email access employeeId designation')
       .sort({ updatedAt: -1, createdAt: -1 })
       .lean();
 
     const plans = adminUser
-      ? rawPlans
+      ? rawPlans.map((p) => ({
+          ...p,
+          comments: sortCommentsChronologically(p.comments),
+        }))
       : rawPlans
           .map((plan) => filterPlanForNonAdmin(plan, approvedSlotSet))
           .filter(Boolean);
@@ -271,6 +295,7 @@ exports.getSingleLessonPlan = async (req, res) => {
     const plan = await LessonPlan.findById(req.params.id)
       .populate('createdBy', 'name email access employeeId designation')
       .populate('updatedBy', 'name email access')
+      .populate('comments.createdBy', 'name email access employeeId designation')
       .lean();
 
     if (!plan) {
@@ -291,7 +316,10 @@ exports.getSingleLessonPlan = async (req, res) => {
       return res.status(200).json({ success: true, data: scopedPlan });
     }
 
-    return res.status(200).json({ success: true, data: plan });
+    return res.status(200).json({
+      success: true,
+      data: { ...plan, comments: sortCommentsChronologically(plan.comments) },
+    });
   } catch (error) {
     return res.status(500).json({
       success: false,
@@ -353,14 +381,6 @@ exports.createLessonPlan = async (req, res) => {
       return res.status(400).json({
         success: false,
         message: 'Period count must be a whole number between 1 and 20.',
-      });
-    }
-
-    if (stimuli.length === 0) {
-      removeUploadedFileFromDisk(uploadedMeta.storedName);
-      return res.status(400).json({
-        success: false,
-        message: 'Please select at least one trigger / stimulus.',
       });
     }
 
@@ -450,6 +470,7 @@ exports.createLessonPlan = async (req, res) => {
     const populated = await LessonPlan.findById(created._id)
       .populate('createdBy', 'name email access employeeId designation')
       .populate('updatedBy', 'name email access')
+      .populate('comments.createdBy', 'name email access employeeId designation')
       .lean();
 
     recordAuditLog({
@@ -465,7 +486,7 @@ exports.createLessonPlan = async (req, res) => {
         { field: 'topic', oldValue: null, newValue: cleanTopic },
         { field: 'weekNumber', oldValue: null, newValue: weekInfo.weekNumber },
         { field: 'periods', oldValue: null, newValue: parsedPeriods },
-        { field: 'stimuli', oldValue: null, newValue: stimuli.join(', ') },
+        ...(stimuli.length > 0 ? [{ field: 'stimuli', oldValue: null, newValue: stimuli.join(', ') }] : []),
         { field: 'fileName', oldValue: null, newValue: uploadedMeta.originalName },
         ...(replaced ? [{ field: 'replacedPlanIds', oldValue: replacedPlanIds.join(', '), newValue: String(created._id) }] : []),
       ],
@@ -605,14 +626,6 @@ exports.updateLessonPlan = async (req, res) => {
       ? parseStringArrayField(req.body.stimuli)
       : existing.stimuli;
 
-    if (nextStimuli.length === 0) {
-      if (newFileMeta?.storedName) removeUploadedFileFromDisk(newFileMeta.storedName);
-      return res.status(400).json({
-        success: false,
-        message: 'Please select at least one trigger / stimulus.',
-      });
-    }
-
     const updatePayload = {
       weekKey: nextWeek.weekKey,
       weekNumber: nextWeek.weekNumber,
@@ -657,6 +670,7 @@ exports.updateLessonPlan = async (req, res) => {
     )
       .populate('createdBy', 'name email access employeeId designation')
       .populate('updatedBy', 'name email access')
+      .populate('comments.createdBy', 'name email access employeeId designation')
       .lean();
 
     if (newFileMeta && previousStoredFile && previousStoredFile !== newFileMeta.storedName) {
@@ -751,16 +765,13 @@ exports.serveLessonPlanFile = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Lesson plan file not found.' });
     }
 
-    if (!isSuperadmin(req.user)) {
-      const approved = await getApprovedAssignmentsForUser(req.user.id || req.user._id);
-      const approvedSlotSet = buildApprovedSlotSet(approved);
-      if (!planHasApprovedSlot(plan, approvedSlotSet)) {
-        return res.status(403).json({
-          success: false,
-          code: 'ASSIGNMENT_SCOPE_DENIED',
-          message: 'You do not have Admin-approved access for this Class, Section, and Subject file.',
-        });
-      }
+    const hasAccess = await assertUserCanAccessPlanFile(req, plan);
+    if (!hasAccess) {
+      return res.status(403).json({
+        success: false,
+        code: 'ASSIGNMENT_SCOPE_DENIED',
+        message: 'You do not have Admin-approved access for this Class, Section, and Subject file.',
+      });
     }
 
     const safeName = path.basename(plan.file.storedName);
@@ -863,6 +874,77 @@ exports.getLessonPlanPreview = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: 'Failed to generate file preview.',
+      error: error.message,
+    });
+  }
+};
+
+/**
+ * GET /api/lesson-plans/:id/preview-pdf
+ * Serves a LibreOffice-converted PDF for Office documents (.doc/.docx/.ppt/.pptx)
+ * so the browser renders exact original document pages and images inside an iframe.
+ */
+exports.serveLessonPlanPdfPreview = async (req, res) => {
+  try {
+    if (!isValidObjectId(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'Invalid lesson plan ID.' });
+    }
+
+    const plan = await LessonPlan.findById(req.params.id).lean();
+    if (!plan || !plan.file?.storedName) {
+      return res.status(404).json({ success: false, message: 'Lesson plan file not found.' });
+    }
+
+    if (!isSuperadmin(req.user)) {
+      const approved = await getApprovedAssignmentsForUser(req.user.id || req.user._id);
+      const approvedSlotSet = buildApprovedSlotSet(approved);
+      if (!planHasApprovedSlot(plan, approvedSlotSet)) {
+        return res.status(403).json({
+          success: false,
+          code: 'ASSIGNMENT_SCOPE_DENIED',
+          message: 'You do not have Admin-approved access to preview this lesson plan.',
+        });
+      }
+    }
+
+    const safeName = path.basename(plan.file.storedName);
+    const fullPath = path.join(LESSON_PLAN_UPLOAD_DIR, safeName);
+    if (!fs.existsSync(fullPath)) {
+      return res.status(404).json({ success: false, message: 'Stored file not found.' });
+    }
+
+    if (String(plan.file.fileType || '').toLowerCase() === 'pdf') {
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', 'inline; filename="preview.pdf"');
+      return res.sendFile(fullPath);
+    }
+
+    const pdfPath = await convertOfficeFileToPdf(fullPath);
+    if (!pdfPath || !fs.existsSync(pdfPath)) {
+      return res.status(404).json({
+        success: false,
+        code: 'PDF_CONVERSION_UNAVAILABLE',
+        message: 'Native PDF conversion is unavailable on this host.',
+      });
+    }
+
+    recordAuditLog({
+      req,
+      action: 'VIEW',
+      module: 'Lesson Plans',
+      targetId: String(plan._id),
+      details: `Viewed PDF preview for lesson plan "${plan.topic}" (${plan.className} - ${plan.subject})`,
+    });
+
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', 'inline; filename="preview.pdf"');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    return res.sendFile(pdfPath);
+  } catch (error) {
+    console.error('[lessonPlanController:serveLessonPlanPdfPreview] Error:', error.message);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to convert document preview.',
       error: error.message,
     });
   }
@@ -2098,6 +2180,172 @@ exports.modifyTeacherPendingRequest = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: 'Failed to modify teacher request.',
+      error: error.message,
+    });
+  }
+};
+
+/**
+ * GET /api/lesson-plans/:id/comments
+ * Returns chronological comment timeline for anyone who has access to the lesson plan file.
+ */
+exports.getLessonPlanComments = async (req, res) => {
+  try {
+    if (!isValidObjectId(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'Invalid lesson plan ID.' });
+    }
+
+    const plan = await LessonPlan.findById(req.params.id)
+      .populate('comments.createdBy', 'name email access employeeId designation')
+      .lean();
+
+    if (!plan) {
+      return res.status(404).json({ success: false, message: 'Lesson plan not found.' });
+    }
+
+    const hasAccess = await assertUserCanAccessPlanFile(req, plan);
+    if (!hasAccess) {
+      return res.status(403).json({
+        success: false,
+        code: 'ASSIGNMENT_SCOPE_DENIED',
+        message: 'You do not have access to view or comment on this lesson plan.',
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      data: sortCommentsChronologically(plan.comments),
+    });
+  } catch (error) {
+    console.error('[lessonPlanController:getLessonPlanComments] Error:', error.message);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to load lesson plan comments.',
+      error: error.message,
+    });
+  }
+};
+
+/**
+ * POST /api/lesson-plans/:id/comments
+ * Appends a timestamped comment to the lesson plan timeline for anyone with file access.
+ */
+exports.addLessonPlanComment = async (req, res) => {
+  try {
+    if (!isValidObjectId(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'Invalid lesson plan ID.' });
+    }
+
+    const cleanText = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
+    if (!cleanText) {
+      return res.status(400).json({ success: false, message: 'Comment text is required.' });
+    }
+    if (cleanText.length > 2000) {
+      return res.status(400).json({
+        success: false,
+        message: 'Comment must be 2000 characters or fewer.',
+      });
+    }
+
+    const plan = await LessonPlan.findById(req.params.id).lean();
+    if (!plan) {
+      return res.status(404).json({ success: false, message: 'Lesson plan not found.' });
+    }
+
+    const hasAccess = await assertUserCanAccessPlanFile(req, plan);
+    if (!hasAccess) {
+      return res.status(403).json({
+        success: false,
+        code: 'ASSIGNMENT_SCOPE_DENIED',
+        message: 'You do not have access to comment on this lesson plan.',
+      });
+    }
+
+    const userId = String(req.user?.id || req.user?._id || '');
+    const userDoc = isValidObjectId(userId)
+      ? await User.findById(userId).select('name access role designation').lean()
+      : null;
+
+    const authorName = userDoc?.name || req.user?.name || 'Unknown User';
+    const roleSource = userDoc || req.user || {};
+    const authorRole = req.user?.activeRole || formatUserRoleLabel(roleSource);
+    const authorDesignation = userDoc?.designation || '';
+
+    const updatedRaw = await LessonPlan.findByIdAndUpdate(
+      plan._id,
+      {
+        $push: {
+          comments: {
+            text: cleanText,
+            createdBy: userId,
+            authorName,
+            authorRole,
+            authorDesignation,
+          },
+        },
+      },
+      { new: true }
+    )
+      .populate('createdBy', 'name email access employeeId designation')
+      .populate('updatedBy', 'name email access')
+      .populate('comments.createdBy', 'name email access employeeId designation')
+      .lean();
+
+    const adminUser = isSuperadmin(req.user);
+    let scopedPlan = updatedRaw;
+    if (!adminUser && updatedRaw) {
+      const approved = await getApprovedAssignmentsForUser(userId);
+      const approvedSlotSet = buildApprovedSlotSet(approved);
+      scopedPlan = filterPlanForNonAdmin(updatedRaw, approvedSlotSet) || {
+        ...updatedRaw,
+        comments: sortCommentsChronologically(updatedRaw.comments),
+      };
+    } else if (updatedRaw) {
+      scopedPlan = {
+        ...updatedRaw,
+        comments: sortCommentsChronologically(updatedRaw.comments),
+      };
+    }
+
+    const sortedComments = scopedPlan?.comments || [];
+    const latestComment = sortedComments[sortedComments.length - 1] || null;
+
+    recordAuditLog({
+      req,
+      action: 'COMMENT',
+      module: 'Lesson Plans',
+      targetId: String(plan._id),
+      details: `Commented on lesson plan "${plan.topic}" (${plan.className} - ${plan.subject})`,
+      changes: [
+        { field: 'comment', oldValue: null, newValue: cleanText },
+        { field: 'className', oldValue: null, newValue: plan.className },
+        { field: 'subject', oldValue: null, newValue: plan.subject },
+      ],
+    });
+
+    const ownerId = String(plan.createdBy?._id || plan.createdBy || '');
+    if (ownerId && ownerId !== userId) {
+      await createNotification({
+        title: `${authorName} commented on "${plan.topic}" (${plan.className} - ${plan.subject})`,
+        route: '/lesson-plans',
+        reciverId: ownerId,
+      }).catch(() => null);
+    }
+
+    return res.status(201).json({
+      success: true,
+      message: 'Comment added to lesson plan timeline.',
+      data: {
+        comment: latestComment,
+        comments: sortedComments,
+        plan: scopedPlan,
+      },
+    });
+  } catch (error) {
+    console.error('[lessonPlanController:addLessonPlanComment] Error:', error.message);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to post comment.',
       error: error.message,
     });
   }

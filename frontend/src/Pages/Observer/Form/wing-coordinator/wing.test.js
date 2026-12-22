@@ -193,6 +193,23 @@ describe("Wing Coordinator DLPS vs DLWS question configuration", () => {
     expect(merged[18].tableData).toEqual([
       { col_0: "2026-10-08", col_1: "1:1 meeting held" },
     ]);
+
+    // Additional Comments supports uploading any file type in both DLPS and DLWS
+    expect(inputsWingDLPS[inputsWingDLPS.length - 1]).toMatchObject({
+      question: "Additional Comments? (+ve / -ve)",
+      allowFileUpload: true,
+      acceptAllFiles: true,
+    });
+    expect(inputsWingDLWS[inputsWingDLWS.length - 1]).toMatchObject({
+      question: "Additional Comments? (+ve / -ve)",
+      allowFileUpload: true,
+      acceptAllFiles: true,
+    });
+    expect(merged[merged.length - 1]).toMatchObject({
+      question: "Additional Comments? (+ve / -ve)",
+      allowFileUpload: true,
+      acceptAllFiles: true,
+    });
   });
 });
 

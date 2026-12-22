@@ -1,6 +1,38 @@
 const mongoose = require('mongoose');
 const { Schema } = mongoose;
 
+const lessonPlanCommentSchema = new Schema(
+  {
+    text: {
+      type: String,
+      required: true,
+      trim: true,
+      maxlength: 2000,
+    },
+    createdBy: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      required: true,
+    },
+    authorName: {
+      type: String,
+      trim: true,
+      default: 'Unknown User',
+    },
+    authorRole: {
+      type: String,
+      trim: true,
+      default: 'Staff',
+    },
+    authorDesignation: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+  },
+  { timestamps: true }
+);
+
 const lessonPlanSchema = new Schema(
   {
     session: {
@@ -97,6 +129,10 @@ const lessonPlanSchema = new Schema(
       type: Schema.Types.ObjectId,
       ref: 'User',
       default: null,
+    },
+    comments: {
+      type: [lessonPlanCommentSchema],
+      default: [],
     },
   },
   { timestamps: true }

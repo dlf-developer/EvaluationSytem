@@ -1,20 +1,36 @@
-# Environment files
+# Environment & secret files
 .env
 .env.*
 !.env.example
+*.pem
+*.key
+*.p12
 
-# Zip archives and build artifacts
+# Deploy scripts, staging, archives, & local Netlify state
+deploy*.sh
+zip*.sh
+Backend/.staging*/
 *.zip
-
-# Local Netlify folder
 .netlify
 
-# Node modules
+# Dependencies & caches
 node_modules/
+coverage/
+.eslintcache
 
-# OS metadata
+# Production builds
+frontend/build/
+build/
+
+# Runtime logs & OS metadata
+logs/
+*.log
 .DS_Store
+**/.DS_Store
 
-# Uploaded runtime lesson plan files (preserve folder placeholder)
+# Uploaded runtime files & preview caches (preserve folder placeholder)
+Backend/uploads/*
+!Backend/uploads/lesson-plans/
 Backend/uploads/lesson-plans/*
 !Backend/uploads/lesson-plans/.gitkeep
+**/.preview-cache/

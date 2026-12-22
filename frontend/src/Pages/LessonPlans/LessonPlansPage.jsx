@@ -12,6 +12,7 @@ import {
   Calendar,
   BookOpen,
   SlidersHorizontal,
+  MessageSquare,
 } from "lucide-react";
 import {
   Button,
@@ -157,6 +158,7 @@ function LessonPlansPage() {
 
   // Drawer & Edit state
   const [previewPlan, setPreviewPlan] = useState(null);
+  const [previewCommentsOpen, setPreviewCommentsOpen] = useState(false);
   const [editingPlan, setEditingPlan] = useState(null);
   const [uploadPrefill, setUploadPrefill] = useState(null);
   const [copyingCsv, setCopyingCsv] = useState(false);
@@ -859,7 +861,14 @@ function LessonPlansPage() {
             isSuperadmin={isSuperadmin}
             canEditCheck={canEditAnyOrOwn}
             onSubmit={handleCreateSubmit}
-            onViewPlan={(p) => setPreviewPlan(p)}
+            onViewPlan={(p) => {
+              setPreviewCommentsOpen(false);
+              setPreviewPlan(p);
+            }}
+            onCommentPlan={(p) => {
+              setPreviewCommentsOpen(true);
+              setPreviewPlan(p);
+            }}
             onEditPlan={(p) => setEditingPlan(p)}
             onDownloadPlan={handleQuickDownload}
           />
@@ -1125,7 +1134,10 @@ function LessonPlansPage() {
                                   <button
                                     key={key}
                                     type="button"
-                                    onClick={() => setPreviewPlan(plan)}
+                                    onClick={() => {
+                                      setPreviewCommentsOpen(false);
+                                      setPreviewPlan(plan);
+                                    }}
                                     className="text-left rounded-xl border border-emerald-200 bg-emerald-50/55 hover:bg-emerald-50 hover:border-[#1a4d2e] hover:shadow-sm p-3.5 min-h-[112px] flex flex-col gap-1.5 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1a4d2e]/30"
                                   >
                                     <div className="flex items-start justify-between gap-2">
@@ -1150,9 +1162,17 @@ function LessonPlansPage() {
                                       {plan.topic}
                                     </span>
 
-                                    <span className="text-[11px] text-[#5C5852] mt-auto pt-1 tabular-nums">
-                                      {formatTimestampShort(plan.updatedAt || plan.createdAt)}
-                                    </span>
+                                    <div className="flex items-center justify-between gap-2 mt-auto pt-1">
+                                      <span className="text-[11px] text-[#5C5852] tabular-nums">
+                                        {formatTimestampShort(plan.updatedAt || plan.createdAt)}
+                                      </span>
+                                      {Array.isArray(plan.comments) && plan.comments.length > 0 && (
+                                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-white border border-stone-200 text-[#1a4d2e] tabular-nums">
+                                          <MessageSquare className="w-2.5 h-2.5" />
+                                          {plan.comments.length}
+                                        </span>
+                                      )}
+                                    </div>
                                   </button>
                                 );
                               }
@@ -1210,12 +1230,23 @@ function LessonPlansPage() {
       <LessonPlanPreviewDrawer
         plan={previewPlan}
         open={Boolean(previewPlan)}
-        onClose={() => setPreviewPlan(null)}
+        initialCommentsOpen={previewCommentsOpen}
+        onClose={() => {
+          setPreviewPlan(null);
+          setPreviewCommentsOpen(false);
+        }}
         canEdit={canUserEditPlan(previewPlan)}
         canDelete={canDeletePlan}
         classDetails={scopedClassDetails}
         onEdit={(planToEdit) => setEditingPlan(planToEdit)}
         onDelete={handleDeletePlan}
+        onPlanUpdated={(updatedPlan) => {
+          if (!updatedPlan?._id) return;
+          setPreviewPlan(updatedPlan);
+          setPlans((prev) =>
+            prev.map((p) => (p._id === updatedPlan._id ? updatedPlan : p))
+          );
+        }}
       />
 
       {/* Manage My Classes & Requests Modal (Non-Admin Approved Teachers/Observers/OT) */}

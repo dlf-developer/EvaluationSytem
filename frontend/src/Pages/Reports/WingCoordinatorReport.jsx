@@ -13,6 +13,8 @@ import {
   Tab, TabPanels, TabPanel, Stat, StatLabel, StatNumber,
 } from "@chakra-ui/react";
 import WingCoordinatorDoc from "./Documents/WingCoordinatorDoc";
+import OfficeDocumentViewer from "../../Components/Common/OfficeDocumentViewer";
+import { axiosInstanceToken } from "../../redux/instence";
 import { isPdfAttachment, mergeReportWithAttachmentsDetailed } from "../../Utils/pdfMerger";
 import { getAllTimes, getUserId } from "../../Utils/auth";
 import { getForm1Score as form1Score } from "../../Utils/calculateScore";
@@ -298,8 +300,33 @@ function WingCoordinatorReport() {
   const [downloading, setDownloading] = useState(false);
   const [mergedPreviewUrl, setMergedPreviewUrl] = useState(null);
   const [mergedStats, setMergedStats] = useState({ mergedCount: 0, skippedCount: 0 });
+  const [officePdfMap, setOfficePdfMap] = useState({});
+  const [loadingOfficeKey, setLoadingOfficeKey] = useState("");
   const mergedBlobRef = useRef(null);
   const mergeWarningShownRef = useRef(false);
+
+  const handleOpenOfficePdfPreview = async (key, file) => {
+    if (!file?.url || loadingOfficeKey) return;
+    setLoadingOfficeKey(key);
+    try {
+      const res = await axiosInstanceToken.post(
+        "/wing-coordinator/preview-office-pdf",
+        { dataUri: file.url, fileName: file.name || "attachment.doc" },
+        { responseType: "blob" }
+      );
+      const pdfBlob = res?.data;
+      if (pdfBlob && (!pdfBlob.type || pdfBlob.type === "application/pdf")) {
+        const objUrl = URL.createObjectURL(pdfBlob);
+        setOfficePdfMap((prev) => ({ ...prev, [key]: objUrl }));
+      } else {
+        message.warning("Document preview is unavailable on this host. Please use Download File.");
+      }
+    } catch (_) {
+      message.warning("Document preview is unavailable on this host. Please use Download File.");
+    } finally {
+      setLoadingOfficeKey("");
+    }
+  };
 
   useEffect(() => {
     const load = async () => {
@@ -556,14 +583,16 @@ function WingCoordinatorReport() {
                       {fileList.length > 0 && (
                         <Box mt={4} pt={3} borderTopWidth="1px" borderTopColor="gray.200">
                           <Text fontSize="xs" fontWeight="700" color="gray.600" mb={3}>
-                            Attached PDF Documents:
+                            Attached Files ({fileList.length}):
                           </Text>
                           <VStack spacing={4} align="stretch">
                             {fileList.map((file, fIdx) => {
+                              const fileNameLower = String(file.name || "").toLowerCase();
+                              const fileTypeLower = String(file.type || "").toLowerCase();
                               const isPdf =
-                                file.type === "application/pdf" ||
+                                fileTypeLower === "application/pdf" ||
                                 file.url?.startsWith("data:application/pdf") ||
-                                file.name?.toLowerCase().endsWith(".pdf");
+                                fileNameLower.endsWith(".pdf");
 
                               if (isPdf && file.url) {
                                 return (
@@ -639,7 +668,7 @@ function WingCoordinatorReport() {
                               }
 
                               const isImage =
-                                file.url?.startsWith("data:image/") || file.type?.startsWith("image/");
+                                file.url?.startsWith("data:image/") || fileTypeLower.startsWith("image/");
                               if (isImage) {
                                 return (
                                   <Box
@@ -649,55 +678,182 @@ function WingCoordinatorReport() {
                                     borderRadius="lg"
                                     borderWidth="1px"
                                     borderColor="gray.200"
-                                    maxW="350px"
+                                    maxW="420px"
                                   >
                                     <Image
                                       src={file.url}
-                                      maxH="240px"
+                                      maxH="260px"
                                       w="auto"
                                       objectFit="contain"
                                       borderRadius="md"
                                       alt={file.name}
                                     />
-                                    <Text fontSize="xs" color="gray.600" mt={2} fontWeight="500">
-                                      {file.name}
-                                    </Text>
+                                    <Flex align="center" justify="space-between" gap={2} mt={2}>
+                                      <Text fontSize="xs" color="gray.600" fontWeight="500" isTruncated>
+                                        {file.name || `Image #${fIdx + 1}`}
+                                      </Text>
+                                      {file.url && (
+                                        <Button
+                                          size="xs"
+                                          colorScheme="teal"
+                                          onClick={() => {
+                                            const link = document.createElement("a");
+                                            link.href = file.url;
+                                            const dlName = file.name || `image_${fIdx + 1}`;
+                                            link.download = dlName;
+                                            link.click();
+                                            recordFileDownloadAudit({
+                                              fileName: dlName,
+                                              fileType: "Attachment Image",
+                                              module: "Wing Coordinator Report (Attachment)",
+                                            });
+                                          }}
+                                        >
+                                          Download
+                                        </Button>
+                                      )}
+                                    </Flex>
                                   </Box>
                                 );
                               }
 
-                              return (
-                                <Badge
-                                  key={fIdx}
-                                  px={3}
-                                  py={1.5}
-                                  colorScheme="teal"
-                                  borderRadius="md"
-                                  cursor="pointer"
-                                  fontSize="xs"
-                                  display="inline-flex"
-                                  alignItems="center"
-                                  gap={1}
-                                  onClick={() => {
-                                    if (file.url) {
+                              const isDocx =
+                                fileNameLower.endsWith(".docx") ||
+                                fileTypeLower ===
+                                  "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+                              const isLegacyOffice =
+                                fileNameLower.endsWith(".doc") ||
+                                fileNameLower.endsWith(".ppt") ||
+                                fileNameLower.endsWith(".pptx") ||
+                                fileTypeLower === "application/msword";
+                              const officeKey = `${i}-${fIdx}`;
+                              const convertedUrl = officePdfMap[officeKey];
+
+                              if (convertedUrl) {
+                                return (
+                                  <Box
+                                    key={fIdx}
+                                    borderRadius="xl"
+                                    overflow="hidden"
+                                    borderWidth="1px"
+                                    borderColor="gray.200"
+                                    bg="white"
+                                    boxShadow="sm"
+                                  >
+                                    <Flex
+                                      align="center"
+                                      justify="space-between"
+                                      bg="gray.50"
+                                      px={4}
+                                      py={2.5}
+                                      borderBottomWidth="1px"
+                                      borderBottomColor="gray.200"
+                                    >
+                                      <Text fontSize="xs" fontWeight="600" color="brand.text">
+                                        {file.name}
+                                      </Text>
+                                      <Button
+                                        size="xs"
+                                        colorScheme="teal"
+                                        onClick={() => {
+                                          const link = document.createElement("a");
+                                          link.href = file.url;
+                                          link.download = file.name || `document_${fIdx + 1}`;
+                                          link.click();
+                                        }}
+                                      >
+                                        Download Original
+                                      </Button>
+                                    </Flex>
+                                    <Box position="relative" w="100%" h="600px" bg="gray.100">
+                                      <iframe
+                                        src={convertedUrl}
+                                        title={file.name || `Office Preview ${fIdx + 1}`}
+                                        width="100%"
+                                        height="100%"
+                                        style={{ border: "none" }}
+                                      />
+                                    </Box>
+                                  </Box>
+                                );
+                              }
+
+                              if (isDocx && file.url) {
+                                return (
+                                  <OfficeDocumentViewer
+                                    key={fIdx}
+                                    documentSource={file.url}
+                                    fileName={file.name || `Document_${fIdx + 1}.docx`}
+                                    minHeightClass="min-h-[420px]"
+                                    onDownload={() => {
                                       const link = document.createElement("a");
                                       link.href = file.url;
-                                      const dlName = file.name || `attachment_${fIdx + 1}`;
+                                      const dlName = file.name || `document_${fIdx + 1}.docx`;
                                       link.download = dlName;
                                       link.click();
                                       recordFileDownloadAudit({
                                         fileName: dlName,
-                                        fileType: "Attachment File",
+                                        fileType: "Attachment DOCX",
                                         module: "Wing Coordinator Report (Attachment)",
                                       });
-                                    }
-                                  }}
+                                    }}
+                                  />
+                                );
+                              }
+
+                              return (
+                                <Flex
+                                  key={fIdx}
+                                  align="center"
+                                  justify="space-between"
+                                  flexWrap="wrap"
+                                  gap={2}
+                                  p={3}
+                                  bg="white"
+                                  borderRadius="lg"
+                                  borderWidth="1px"
+                                  borderColor="gray.200"
                                 >
-                                  <span className="inline-flex items-center gap-1">
-                                    <Paperclip className="w-3 h-3" />
-                                    {file.name || `Attachment #${fIdx + 1}`}
-                                  </span>
-                                </Badge>
+                                  <HStack spacing={2}>
+                                    <Paperclip className="w-4 h-4 text-teal-600 shrink-0" />
+                                    <Text fontSize="xs" fontWeight="600" color="brand.text">
+                                      {file.name || `Attachment #${fIdx + 1}`}
+                                    </Text>
+                                  </HStack>
+                                  <HStack spacing={2}>
+                                    {isLegacyOffice && file.url && (
+                                      <Button
+                                        size="xs"
+                                        variant="outline"
+                                        colorScheme="blue"
+                                        isLoading={loadingOfficeKey === officeKey}
+                                        onClick={() => handleOpenOfficePdfPreview(officeKey, file)}
+                                      >
+                                        Preview Document
+                                      </Button>
+                                    )}
+                                    {file.url && (
+                                      <Button
+                                        size="xs"
+                                        colorScheme="teal"
+                                        onClick={() => {
+                                          const link = document.createElement("a");
+                                          link.href = file.url;
+                                          const dlName = file.name || `attachment_${fIdx + 1}`;
+                                          link.download = dlName;
+                                          link.click();
+                                          recordFileDownloadAudit({
+                                            fileName: dlName,
+                                            fileType: "Attachment File",
+                                            module: "Wing Coordinator Report (Attachment)",
+                                          });
+                                        }}
+                                      >
+                                        Download File
+                                      </Button>
+                                    )}
+                                  </HStack>
+                                </Flex>
                               );
                             })}
                           </VStack>

@@ -102,6 +102,28 @@ router.get(
   lessonPlanController.getLessonPlanPreview
 );
 
+router.get(
+  '/:id/preview-pdf',
+  authMiddleware,
+  checkPermission('lessonPlans', 'canView'),
+  lessonPlanController.serveLessonPlanPdfPreview
+);
+
+// Comments timeline (accessible to anyone who has file access)
+router.get(
+  '/:id/comments',
+  authMiddleware,
+  checkPermission('lessonPlans', 'canView'),
+  lessonPlanController.getLessonPlanComments
+);
+
+router.post(
+  '/:id/comments',
+  authMiddleware,
+  checkPermission('lessonPlans', 'canView'),
+  lessonPlanController.addLessonPlanComment
+);
+
 // Create / upload a lesson plan (writes uploaded binary into Backend/uploads/lesson-plans)
 router.post(
   '/',

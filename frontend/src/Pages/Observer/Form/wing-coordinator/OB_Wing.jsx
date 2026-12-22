@@ -39,7 +39,8 @@ import {
   SyncOutlined,
 } from "../../../../Components/UI/Icons";
 import { AutoExpandingTextArea, Checkbox } from "../../../../Components/UI/Inputs";
-import { FileText, X, Check } from "lucide-react";
+import OfficeDocumentViewer from "../../../../Components/Common/OfficeDocumentViewer";
+import { FileText, Image as ImageIcon, Paperclip, Download, X, Check } from "lucide-react";
 
 const FORM_TITLES = [
   { key: "form1", label: "Fortnightly Monitor", color: "green" },
@@ -163,13 +164,62 @@ const ScorePill = ({ label, value }) =>
   ) : null;
 
 // ── File Upload Component (Custom React + Tailwind CSS - Drag & Drop PDF) ─────
-const FileUploadField = ({ files = [], onChange }) => {
+const MAX_WING_ATTACHMENT_BYTES = 10 * 1024 * 1024; // 10 MB per attachment
+
+const getFileExtLower = (name = "") => {
+  const idx = String(name).lastIndexOf(".");
+  return idx !== -1 ? String(name).slice(idx + 1).toLowerCase() : "";
+};
+
+const isPdfAttachmentFile = (file = {}) => {
+  const type = String(file.type || "").toLowerCase();
+  const url = String(file.url || "").toLowerCase();
+  const ext = getFileExtLower(file.name);
+  return type === "application/pdf" || url.startsWith("data:application/pdf") || ext === "pdf";
+};
+
+const isImageAttachmentFile = (file = {}) => {
+  const type = String(file.type || "").toLowerCase();
+  const url = String(file.url || "").toLowerCase();
+  const ext = getFileExtLower(file.name);
+  return (
+    type.startsWith("image/") ||
+    url.startsWith("data:image/") ||
+    ["png", "jpg", "jpeg", "webp", "gif", "bmp", "svg"].includes(ext)
+  );
+};
+
+const isDocxAttachmentFile = (file = {}) => {
+  const type = String(file.type || "").toLowerCase();
+  const ext = getFileExtLower(file.name);
+  return (
+    ext === "docx" ||
+    type === "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+  );
+};
+
+const FileUploadField = ({ files = [], onChange, acceptAllFiles = false }) => {
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef(null);
   const toast = useToast();
 
   const processFiles = async (selectedFiles) => {
-    const pdfFiles = Array.from(selectedFiles).filter((file) => {
+    const validFiles = Array.from(selectedFiles).filter((file) => {
+      if (file.size > MAX_WING_ATTACHMENT_BYTES) {
+        toast({
+          title: `${file.name} is too large`,
+          description: "Maximum size per file is 10 MB.",
+          status: "error",
+          duration: 3000,
+          isClosable: true,
+        });
+        return false;
+      }
+
+      if (acceptAllFiles) {
+        return true;
+      }
+
       const isPdf =
         file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
       if (!isPdf) {
@@ -184,11 +234,11 @@ const FileUploadField = ({ files = [], onChange }) => {
       return isPdf;
     });
 
-    if (pdfFiles.length === 0) return;
+    if (validFiles.length === 0) return;
 
     try {
       const convertedFiles = await Promise.all(
-        pdfFiles.map(async (file) => {
+        validFiles.map(async (file) => {
           const base64 = await new Promise((resolve, reject) => {
             const reader = new FileReader();
             reader.readAsDataURL(file);
@@ -196,12 +246,23 @@ const FileUploadField = ({ files = [], onChange }) => {
             reader.onerror = (error) => reject(error);
           });
 
+          const ext = getFileExtLower(file.name);
+          const inferredType =
+            file.type ||
+            (ext === "pdf"
+              ? "application/pdf"
+              : ext === "docx"
+                ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                : ext === "doc"
+                  ? "application/msword"
+                  : "application/octet-stream");
+
           return {
             uid: file.uid || Date.now().toString() + Math.random().toString(36).substring(2, 5),
             name: file.name,
             status: "done",
             url: base64,
-            type: "application/pdf",
+            type: inferredType,
             size: file.size,
           };
         })
@@ -244,10 +305,22 @@ const FileUploadField = ({ files = [], onChange }) => {
     onChange(files.filter((f) => f.uid !== uid));
   };
 
+  const handleDownloadFile = (file) => {
+    if (!file?.url) return;
+    const link = document.createElement("a");
+    link.href = file.url;
+    link.download = file.name || "attachment";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
   return (
     <div className="mt-4 p-4 bg-slate-50 border border-slate-200 rounded-xl">
       <div className="text-xs font-semibold text-slate-700 mb-2">
-        Upload PDF Attachments (Drag & drop or select PDF files):
+        {acceptAllFiles
+          ? "Upload Supporting Files (Images, PDF, DOC, DOCX, or any file):"
+          : "Upload PDF Attachments (Drag & drop or select PDF files):"}
       </div>
 
       <div
@@ -264,7 +337,7 @@ const FileUploadField = ({ files = [], onChange }) => {
         <input
           ref={fileInputRef}
           type="file"
-          accept=".pdf,application/pdf"
+          accept={acceptAllFiles ? "*/*" : ".pdf,application/pdf"}
           multiple
           className="hidden"
           onChange={(e) => {
@@ -284,10 +357,14 @@ const FileUploadField = ({ files = [], onChange }) => {
             </svg>
           </div>
           <div className="text-sm font-semibold text-slate-700">
-            Click or drag PDF files to this area to upload
+            {acceptAllFiles
+              ? "Click or drag files to this area to upload"
+              : "Click or drag PDF files to this area to upload"}
           </div>
           <div className="text-xs text-slate-400">
-            Supports PDF documents only (.pdf)
+            {acceptAllFiles
+              ? "Supports all file formats (Images, PDF, DOC, DOCX, PPT, Excel, etc. up to 10 MB each)"
+              : "Supports PDF documents only (.pdf)"}
           </div>
         </div>
       </div>
@@ -295,42 +372,94 @@ const FileUploadField = ({ files = [], onChange }) => {
       {files.length > 0 && (
         <div className="mt-4 space-y-3">
           <div className="text-xs font-bold text-slate-600">
-            PDF Document Previews ({files.length}):
+            {acceptAllFiles ? `Attached Files (${files.length}):` : `PDF Document Previews (${files.length}):`}
           </div>
-          {files.map((file, fIdx) => (
-            <div
-              key={file.uid || fIdx}
-              className="border border-slate-200 rounded-lg bg-white overflow-hidden shadow-sm"
-            >
-              <div className="flex items-center justify-between px-3 py-2 bg-slate-100 border-b border-slate-200">
-                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 truncate max-w-md">
-                  <FileText className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                  <span className="truncate">{file.name}</span>
-                </span>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleRemove(file.uid);
-                  }}
-                  className="text-xs font-medium text-red-600 hover:text-red-700 hover:bg-red-50 px-2 py-1 rounded transition-colors"
-                >
-                  Remove
-                </button>
-              </div>
-              {file.url && (
-                <div className="h-[400px] w-full bg-slate-50">
-                  <iframe
-                    src={file.url}
-                    title={file.name}
-                    width="100%"
-                    height="100%"
-                    className="border-none"
-                  />
+          {files.map((file, fIdx) => {
+            const isPdf = isPdfAttachmentFile(file);
+            const isImage = isImageAttachmentFile(file);
+            const isDocx = isDocxAttachmentFile(file);
+            const extLabel = getFileExtLower(file.name).toUpperCase() || "FILE";
+            const sizeKb = file.size ? `${Math.max(1, Math.round(file.size / 1024))} KB` : "";
+
+            return (
+              <div
+                key={file.uid || fIdx}
+                className="border border-slate-200 rounded-lg bg-white overflow-hidden shadow-sm"
+              >
+                <div className="flex items-center justify-between px-3 py-2 bg-slate-100 border-b border-slate-200 gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 truncate max-w-md">
+                    {isImage ? (
+                      <ImageIcon className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                    ) : isPdf || isDocx ? (
+                      <FileText className="w-3.5 h-3.5 text-slate-600 shrink-0" />
+                    ) : (
+                      <Paperclip className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                    )}
+                    <span className="truncate">{file.name}</span>
+                    <span className="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-bold text-slate-600 shrink-0">
+                      {extLabel}
+                    </span>
+                    {sizeKb && <span className="text-[11px] text-slate-400 shrink-0">{sizeKb}</span>}
+                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {file.url && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleDownloadFile(file);
+                        }}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 hover:text-emerald-800 hover:bg-emerald-50 px-2 py-1 rounded transition-colors"
+                      >
+                        <Download className="w-3 h-3" />
+                        Download
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleRemove(file.uid);
+                      }}
+                      className="text-xs font-medium text-red-600 hover:text-red-700 hover:bg-red-50 px-2 py-1 rounded transition-colors"
+                    >
+                      Remove
+                    </button>
+                  </div>
                 </div>
-              )}
-            </div>
-          ))}
+                {file.url && isPdf && (
+                  <div className="h-[400px] w-full bg-slate-50">
+                    <iframe
+                      src={file.url}
+                      title={file.name}
+                      width="100%"
+                      height="100%"
+                      className="border-none"
+                    />
+                  </div>
+                )}
+                {file.url && isImage && (
+                  <div className="p-3 bg-slate-50 flex justify-center">
+                    <img
+                      src={file.url}
+                      alt={file.name}
+                      className="max-h-72 w-auto object-contain rounded-md border border-slate-200 bg-white"
+                    />
+                  </div>
+                )}
+                {file.url && isDocx && (
+                  <div className="p-2 bg-slate-50">
+                    <OfficeDocumentViewer
+                      documentSource={file.url}
+                      fileName={file.name}
+                      onDownload={() => handleDownloadFile(file)}
+                      minHeightClass="min-h-[360px]"
+                    />
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
     </div>
@@ -1043,6 +1172,7 @@ function OB_Wing() {
                   {item.allowFileUpload && (
                     <FileUploadField
                       files={reportItem.files || []}
+                      acceptAllFiles={Boolean(item.acceptAllFiles)}
                       onChange={(updatedFiles) => {
                         updateReportItem(index, { files: updatedFiles });
                         handleAutoSave();

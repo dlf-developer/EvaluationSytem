@@ -433,10 +433,16 @@ const WingCoordinatorDoc = ({ data }) => {
                         Attached Files:
                       </Text>
                       {fileList.map((file, fIdx) => {
-                        const isImage = file.url?.startsWith("data:image/") || file.type?.startsWith("image/");
+                        const urlStr = String(file.url || "");
+                        const typeStr = String(file.type || "").toLowerCase();
+                        const isPdfEmbeddableImage =
+                          /^data:image\/(?:png|jpe?g)/i.test(urlStr) ||
+                          typeStr === "image/png" ||
+                          typeStr === "image/jpeg" ||
+                          typeStr === "image/jpg";
                         return (
                           <View key={fIdx} style={{ marginBottom: 4 }}>
-                            {isImage ? (
+                            {isPdfEmbeddableImage ? (
                               <View style={{ borderWidth: 1, borderColor: C.border, borderRadius: 4, padding: 3, backgroundColor: C.lightGray }}>
                                 <Image src={file.url} style={{ width: 220, height: 140, objectFit: "contain" }} />
                                 <Text style={{ fontSize: 6, color: C.gray, marginTop: 2 }}>{file.name}</Text>

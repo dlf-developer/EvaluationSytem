@@ -125,6 +125,8 @@ export const inputsWingDLPS = [
   {
     question: "Additional Comments? (+ve / -ve)",
     type: "text",
+    allowFileUpload: true,
+    acceptAllFiles: true,
   },
 ];
 
@@ -261,6 +263,8 @@ export const inputsWingDLWS = [
   {
     question: "Additional Comments? (+ve / -ve)",
     type: "text",
+    allowFileUpload: true,
+    acceptAllFiles: true,
   },
 ];
 
@@ -377,6 +381,7 @@ export const mergeWingReportItems = (
       type: inp.type,
       columns: inp.columns,
       allowFileUpload: inp.allowFileUpload,
+      acceptAllFiles: Boolean(inp.acceptAllFiles),
       answer: existing?.answer || "",
       tableData,
       files: Array.isArray(existing?.files)

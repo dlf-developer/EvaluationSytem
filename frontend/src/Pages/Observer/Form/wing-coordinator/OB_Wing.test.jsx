@@ -277,6 +277,17 @@ describe("OB_Wing UI rendering for DLWS vs DLPS", () => {
     const safetyCard = safetyHeading.closest(".bg-white");
     expect(within(safetyCard).getAllByRole("checkbox")).toHaveLength(2);
 
+    // Additional Comments card includes an all-file-type uploader
+    const additionalHeading = screen.getByText("Additional Comments? (+ve / -ve)", {
+      selector: "h4",
+    });
+    const additionalCard = additionalHeading.closest(".bg-white");
+    expect(
+      within(additionalCard).getByText(
+        /Supports all file formats \(Images, PDF, DOC, DOCX, PPT, Excel, etc\. up to 10 MB each\)/i
+      )
+    ).toBeInTheDocument();
+
     expect(container.querySelectorAll("h4")).toHaveLength(19);
   });
 });

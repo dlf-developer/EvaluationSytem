@@ -9,6 +9,7 @@ import {
   fetchLessonPlansApi,
   fetchLessonPlanFileBlobApi,
   fetchLessonPlanPreviewApi,
+  fetchLessonPlanPreviewPdfBlobApi,
   deleteLessonPlanApi,
   fetchMyLessonPlanAssignmentsApi,
   requestLessonPlanAssignmentsApi,
@@ -19,6 +20,8 @@ import {
   fetchLessonPlanMonitoringAnalyticsApi,
   previewComplianceWarningEmailApi,
   sendComplianceWarningEmailsApi,
+  fetchLessonPlanCommentsApi,
+  addLessonPlanCommentApi,
 } from "../../redux/lessonPlansApi";
 import { getUserId } from "../../Utils/auth";
 import { usePermissions } from "../../context/PermissionsContext";
@@ -53,6 +56,10 @@ jest.mock("lucide-react", () => {
   );
 });
 
+jest.mock("docx-preview", () => ({
+  renderAsync: jest.fn(() => Promise.resolve()),
+}));
+
 jest.mock("../../redux/lessonPlansApi", () => ({
   fetchClassDetailsForLessonPlansApi: jest.fn(),
   fetchLessonPlansApi: jest.fn(),
@@ -61,6 +68,7 @@ jest.mock("../../redux/lessonPlansApi", () => ({
   deleteLessonPlanApi: jest.fn(),
   fetchLessonPlanFileBlobApi: jest.fn(),
   fetchLessonPlanPreviewApi: jest.fn(),
+  fetchLessonPlanPreviewPdfBlobApi: jest.fn(),
   fetchMyLessonPlanAssignmentsApi: jest.fn(),
   requestLessonPlanAssignmentsApi: jest.fn(),
   fetchAdminAssignmentQueueApi: jest.fn(),
@@ -70,6 +78,8 @@ jest.mock("../../redux/lessonPlansApi", () => ({
   fetchLessonPlanMonitoringAnalyticsApi: jest.fn(),
   previewComplianceWarningEmailApi: jest.fn(),
   sendComplianceWarningEmailsApi: jest.fn(),
+  fetchLessonPlanCommentsApi: jest.fn(),
+  addLessonPlanCommentApi: jest.fn(),
 }));
 
 jest.mock("../../Utils/auth", () => ({
@@ -172,6 +182,8 @@ describe("LessonPlansPage (Dynamic DB Matrix, Previews, and Permissions)", () =>
       kind: "docx",
       sections: [{ type: "paragraph", text: "Warm-up activity with mirrors." }],
     });
+    fetchLessonPlanPreviewPdfBlobApi.mockRejectedValue(new Error("LibreOffice unavailable locally"));
+    require("docx-preview").renderAsync.mockResolvedValue(undefined);
     fetchLessonPlanFileBlobApi.mockResolvedValue(new Blob(["%PDF-1.4"], { type: "application/pdf" }));
     deleteLessonPlanApi.mockResolvedValue({ success: true });
     fetchMyLessonPlanAssignmentsApi.mockResolvedValue({
@@ -228,6 +240,29 @@ describe("LessonPlansPage (Dynamic DB Matrix, Previews, and Permissions)", () =>
       success: true,
       message: "Processed 1 teacher(s) below 80%; delivered 1 warning email(s).",
     });
+    fetchLessonPlanCommentsApi.mockResolvedValue([]);
+    addLessonPlanCommentApi.mockImplementation(async (id, text) => ({
+      success: true,
+      message: "Comment added to lesson plan timeline.",
+      data: {
+        comment: {
+          _id: "c-new",
+          text,
+          authorName: "Pooja Verma",
+          authorRole: "Teacher",
+          createdAt: "2026-12-22T10:15:00.000Z",
+        },
+        comments: [
+          {
+            _id: "c-new",
+            text,
+            authorName: "Pooja Verma",
+            authorRole: "Teacher",
+            createdAt: "2026-12-22T10:15:00.000Z",
+          },
+        ],
+      },
+    }));
     global.URL.createObjectURL = jest.fn(() => "blob:mock-url");
     global.URL.revokeObjectURL = jest.fn();
   });
@@ -282,14 +317,14 @@ describe("LessonPlansPage (Dynamic DB Matrix, Previews, and Permissions)", () =>
       expect(screen.getByText("Light, shadows and reflections")).toBeInTheDocument();
     });
 
-    // Open own plan -> Edit visible, Delete NOT visible
+    // Open own plan (.docx) -> opens visual docx-preview viewer; Edit visible, Delete NOT visible
     fireEvent.click(screen.getByText("Light, shadows and reflections"));
     await waitFor(() => {
-      expect(screen.getByText("Warm-up activity with mirrors.")).toBeInTheDocument();
+      expect(require("docx-preview").renderAsync).toHaveBeenCalled();
     });
     expect(screen.getByRole("button", { name: /Edit/i })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Delete/i })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Download/i })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /Download/i }).length).toBeGreaterThanOrEqual(1);
 
     fireEvent.click(screen.getByRole("button", { name: /Close preview/i }));
 
@@ -353,9 +388,10 @@ describe("LessonPlansPage (Dynamic DB Matrix, Previews, and Permissions)", () =>
     await waitFor(() => {
       expect(screen.getByText("Class VII - Lily")).toBeInTheDocument();
       expect(screen.getByText("Class VII - Rose")).toBeInTheDocument();
-      expect(screen.getByText("Visual")).toBeInTheDocument();
       expect(screen.getByRole("button", { name: /Upload Plan/i })).toBeInTheDocument();
     });
+    expect(screen.queryByText(/Triggers \/ stimulus/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Stimulus details/i)).not.toBeInTheDocument();
   });
 
   test("filters overview section-wise via custom Section selector and resets cleanly", async () => {
@@ -869,31 +905,13 @@ describe("LessonPlansPage (Dynamic DB Matrix, Previews, and Permissions)", () =>
     });
   });
 
-  test("LessonPlanPreviewDrawer renders structured DOC and DOCX headings, formatted runs, lists, and tables", async () => {
-    fetchLessonPlanPreviewApi.mockResolvedValue({
-      kind: "doc",
-      sections: [
-        { type: "heading", text: "Lesson Objective" },
-        {
-          type: "paragraph",
-          text: "Focus: Light reflection and refraction.",
-          runs: [
-            { text: "Focus: ", bold: true, italic: false, underline: false },
-            { text: "Light reflection and refraction.", bold: false, italic: true, underline: false },
-          ],
-        },
-        { type: "list", text: "Demonstrate mirror activity" },
-        {
-          type: "table",
-          rows: [
-            ["Period", "Activity"],
-            ["Period 1", "Ray diagram lab"],
-          ],
-        },
-      ],
-    });
+  test("LessonPlanPreviewDrawer opens .doc/.docx as converted PDF iframe or visual docx-preview page viewer", async () => {
+    const { renderAsync } = require("docx-preview");
+    fetchLessonPlanPreviewPdfBlobApi.mockResolvedValueOnce(
+      new Blob(["%PDF-1.4"], { type: "application/pdf" })
+    );
 
-    render(
+    const { rerender } = render(
       <LessonPlanPreviewDrawer
         open
         plan={{
@@ -918,11 +936,162 @@ describe("LessonPlansPage (Dynamic DB Matrix, Previews, and Permissions)", () =>
     );
 
     await waitFor(() => {
-      expect(screen.getByText("Word Document Preview")).toBeInTheDocument();
-      expect(screen.getByText("Lesson Objective")).toBeInTheDocument();
-      expect(screen.getByText(/Light reflection and refraction\./i)).toBeInTheDocument();
-      expect(screen.getByText("Demonstrate mirror activity")).toBeInTheDocument();
-      expect(screen.getByText("Ray diagram lab")).toBeInTheDocument();
+      expect(fetchLessonPlanPreviewPdfBlobApi).toHaveBeenCalledWith("lp-doc-1");
+      expect(screen.getByTitle("optics-plan.doc")).toBeInTheDocument();
+    });
+
+    // When LibreOffice PDF endpoint is unavailable on host, .docx opens directly in OfficeDocumentViewer (docx-preview)
+    fetchLessonPlanPreviewPdfBlobApi.mockRejectedValueOnce(new Error("Unavailable"));
+    fetchLessonPlanFileBlobApi.mockResolvedValueOnce(
+      new Blob(["PK\x03\x04mock"], {
+        type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      })
+    );
+
+    rerender(
+      <LessonPlanPreviewDrawer
+        open
+        plan={{
+          _id: "lp-docx-2",
+          topic: "Motion Weekly Plan",
+          classId: "cls-7",
+          className: "Class VII",
+          sections: ["Rose"],
+          subject: "Science",
+          weekNumber: 21,
+          periods: 4,
+          createdBy: { name: "Pooja Verma" },
+          file: {
+            originalName: "motion-plan.docx",
+            fileType: "docx",
+            size: 24576,
+          },
+        }}
+        classDetails={MOCK_CLASSES}
+        onClose={jest.fn()}
+      />
+    );
+
+    await waitFor(() => {
+      expect(fetchLessonPlanFileBlobApi).toHaveBeenCalledWith("lp-docx-2", false);
+      expect(screen.getAllByText("motion-plan.docx").length).toBeGreaterThanOrEqual(1);
+      expect(renderAsync).toHaveBeenCalled();
+    });
+  });
+
+  test("Upload tab shows Comment button beside View, Download, and Edit and opens timeline", async () => {
+    getUserId.mockReturnValue({ id: "teacher-1", name: "Pooja Verma", access: "Teacher" });
+    usePermissions.mockReturnValue({
+      canPerform: () => true,
+    });
+    fetchLessonPlanCommentsApi.mockResolvedValue([
+      {
+        _id: "c1",
+        text: "Please add reflection questions for period 3.",
+        authorName: "Arti Suri",
+        authorRole: "Observer",
+        createdAt: "2026-12-22T09:00:00.000Z",
+      },
+    ]);
+
+    renderPage("/lesson-plans/upload");
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /^Comment$/i })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /^View$/i })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /^Download$/i })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /^Edit$/i })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /^Comment$/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Comment Timeline")).toBeInTheDocument();
+      expect(screen.getByText("Please add reflection questions for period 3.")).toBeInTheDocument();
+      expect(screen.getByText("Arti Suri")).toBeInTheDocument();
+    });
+  });
+
+  test("Preview Drawer shows Comment button with Edit, Delete, Download and posts chronological timeline replies", async () => {
+    const firstComment = {
+      _id: "c-1",
+      text: "Initial coordinator feedback added.",
+      authorName: "Arti Suri",
+      authorRole: "Observer",
+      createdAt: "2026-12-22T09:00:00.000Z",
+    };
+    const secondComment = {
+      _id: "c-2",
+      text: "Updated worksheet attached for Class VII.",
+      authorName: "Pooja Verma",
+      authorRole: "Teacher",
+      createdAt: "2026-12-22T10:30:00.000Z",
+    };
+
+    fetchLessonPlanCommentsApi.mockResolvedValue([firstComment]);
+    addLessonPlanCommentApi.mockResolvedValue({
+      success: true,
+      message: "Comment added to lesson plan timeline.",
+      data: {
+        comment: secondComment,
+        comments: [firstComment, secondComment],
+      },
+    });
+
+    const onPlanUpdated = jest.fn();
+    render(
+      <LessonPlanPreviewDrawer
+        open
+        plan={{
+          _id: "lp-1",
+          topic: "Light, shadows and reflections",
+          classId: "cls-7",
+          className: "Class VII",
+          sections: ["Lily"],
+          subject: "Science",
+          weekNumber: 50,
+          periods: 5,
+          createdBy: { name: "Pooja Verma" },
+          comments: [firstComment],
+          file: {
+            originalName: "Class VII Lily Science W50.pdf",
+            fileType: "pdf",
+            size: 102400,
+          },
+        }}
+        canEdit
+        canDelete
+        classDetails={MOCK_CLASSES}
+        onPlanUpdated={onPlanUpdated}
+        onClose={jest.fn()}
+      />
+    );
+
+    const commentBtn = await screen.findByRole("button", { name: /Comment \(1\)/i });
+    expect(screen.getByRole("button", { name: /^Edit$/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Delete$/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Download$/i })).toBeInTheDocument();
+
+    fireEvent.click(commentBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText("Comment Timeline")).toBeInTheDocument();
+      expect(screen.getByText("Initial coordinator feedback added.")).toBeInTheDocument();
+    });
+
+    const input = screen.getByLabelText("Lesson plan comment");
+    fireEvent.change(input, {
+      target: { value: "Updated worksheet attached for Class VII." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Post Comment/i }));
+
+    await waitFor(() => {
+      expect(addLessonPlanCommentApi).toHaveBeenCalledWith(
+        "lp-1",
+        "Updated worksheet attached for Class VII."
+      );
+      expect(screen.getByText("Updated worksheet attached for Class VII.")).toBeInTheDocument();
+      expect(onPlanUpdated).toHaveBeenCalled();
     });
   });
 });

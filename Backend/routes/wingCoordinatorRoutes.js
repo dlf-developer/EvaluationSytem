@@ -16,6 +16,7 @@ router.put('/status/:id', authMiddleware, wingCoordinatorController.publishWingC
 
 router.post('/sync/:id', authMiddleware, wingCoordinatorController.syncWingCoordinator);
 router.post('/duplicate/:id', authMiddleware, wingCoordinatorController.duplicateWingCoordinator);
+router.post('/preview-office-pdf', authMiddleware, wingCoordinatorController.previewOfficeAttachmentAsPdf);
 
 module.exports = router;
  
