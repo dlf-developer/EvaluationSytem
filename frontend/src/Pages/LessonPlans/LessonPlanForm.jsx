@@ -40,6 +40,9 @@ function LessonPlanForm({
   currentUserId,
   isSuperadmin = false,
   canEditCheck,
+  canEditPlanCheck,
+  canDownloadPlanCheck,
+  canCommentPlanCheck,
   onSubmit,
   onCancel,
   onViewPlan,
@@ -697,7 +700,14 @@ function LessonPlanForm({
                 );
                 const isOwner =
                   String(plan.createdBy?._id || plan.createdBy) === String(currentUserId || "");
-                const canEditThis = Boolean(canEditCheck && (isSuperadmin || isOwner));
+                const canEditThis =
+                  typeof canEditPlanCheck === "function"
+                    ? canEditPlanCheck(plan)
+                    : Boolean(canEditCheck && (isSuperadmin || isOwner));
+                const canDownloadThis =
+                  typeof canDownloadPlanCheck === "function" ? canDownloadPlanCheck(plan) : true;
+                const canCommentThis =
+                  typeof canCommentPlanCheck === "function" ? canCommentPlanCheck(plan) : true;
 
                 return (
                   <div
@@ -730,22 +740,26 @@ function LessonPlanForm({
                       >
                         View
                       </Button>
-                      <Button
-                        size="small"
-                        icon={<MessageSquare className="w-3.5 h-3.5" />}
-                        onClick={() => onCommentPlan?.(plan)}
-                      >
-                        {Array.isArray(plan.comments) && plan.comments.length > 0
-                          ? `Comment (${plan.comments.length})`
-                          : "Comment"}
-                      </Button>
-                      <Button
-                        size="small"
-                        icon={<Download className="w-3.5 h-3.5" />}
-                        onClick={() => onDownloadPlan?.(plan)}
-                      >
-                        Download
-                      </Button>
+                      {canCommentThis && (
+                        <Button
+                          size="small"
+                          icon={<MessageSquare className="w-3.5 h-3.5" />}
+                          onClick={() => onCommentPlan?.(plan)}
+                        >
+                          {Array.isArray(plan.comments) && plan.comments.length > 0
+                            ? `Comment (${plan.comments.length})`
+                            : "Comment"}
+                        </Button>
+                      )}
+                      {canDownloadThis && (
+                        <Button
+                          size="small"
+                          icon={<Download className="w-3.5 h-3.5" />}
+                          onClick={() => onDownloadPlan?.(plan)}
+                        >
+                          Download
+                        </Button>
+                      )}
                       {canEditThis && (
                         <Button
                           size="small"

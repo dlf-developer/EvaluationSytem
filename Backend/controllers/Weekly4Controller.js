@@ -6,7 +6,13 @@ const Weekly4Form = require("../models/Weekly4Form");
 const sendEmail = require("../utils/emailService");
 const { formInitiatedEmail, formCompletedEmail, reminderEmail } = require("../utils/emailTemplates");
 const { recordAuditLog, calculateDiff } = require("../utils/auditLogger");
-const { escapeRegex, hasParticipantAccess } = require("../utils/securityHelpers");
+const { escapeRegex } = require("../utils/securityHelpers");
+const {
+  DOC_OWNER_FIELDS,
+  buildMongoScopeFilter,
+  hasRecordScopeAccess,
+  mergeMongoFilters,
+} = require("../utils/permissionScope");
 
 // Helper to strip non-hex characters (e.g. trailing period from copied links)
 const cleanId = (id) => (id ? id.toString().trim().replace(/[^a-f\d]/gi, "") : "");
@@ -427,17 +433,25 @@ const buildWeekly4QueryAndPaginate = async (req, baseCondition = {}) => {
 exports.getAllWeekly4Forms = async (req, res) => {
   const userId = req.user.id;
   const activeRole = req.query.role || req.user?.activeRole || req.header('x-active-role') || req.user?.access;
+  const permissionScope = req.permissionScope || "own";
   try {
     let roleQuery = {};
-    if (activeRole === "Teacher") {
-      roleQuery = { teacherId: userId };
-    } else if (activeRole === "Observer") {
-      roleQuery = { $or: [{ "isInitiated.Observer": userId }, { coordinatorID: userId }] };
-    } else if (req.user?.access !== "Superadmin") {
-      roleQuery = { $or: [{ teacherId: userId }, { "isInitiated.Observer": userId }, { coordinatorID: userId }] };
+    if (permissionScope === "own") {
+      if (activeRole === "Teacher") {
+        roleQuery = { teacherId: userId };
+      } else if (activeRole === "Observer") {
+        roleQuery = { $or: [{ "isInitiated.Observer": userId }, { coordinatorID: userId }] };
+      }
     }
-
-    const result = await buildWeekly4QueryAndPaginate(req, roleQuery);
+    const scopeFilter = await buildMongoScopeFilter(
+      permissionScope,
+      req.user,
+      DOC_OWNER_FIELDS.weekly4
+    );
+    const result = await buildWeekly4QueryAndPaginate(
+      req,
+      mergeMongoFilters(roleQuery, scopeFilter)
+    );
     res.status(200).json({ success: true, ...result });
   } catch (error) {
     console.error("Error in getAllWeekly4Forms:", error);
@@ -460,7 +474,13 @@ exports.getWeekly4FormById = async (req, res) => {
         .status(404)
         .json({ success: false, message: "Form not found" });
     }
-    if (!hasParticipantAccess(form, req.user, ["teacherId", "coordinatorID", "userId", "isInitiated.Observer"], true)) {
+    const allowed = await hasRecordScopeAccess(
+      form,
+      req.permissionScope || "all",
+      req.user,
+      DOC_OWNER_FIELDS.weekly4
+    );
+    if (!allowed) {
       return res.status(403).json({ success: false, message: "Access denied." });
     }
     res.status(200).json({ success: true, form });
@@ -593,6 +613,18 @@ exports.updateWeekly4Form = async (req, res) => {
     }
 
     const existingForm = await Weekly4Form.findById(formId);
+    if (!existingForm) {
+      return res.status(404).json({ message: "Form not found" });
+    }
+    const allowed = await hasRecordScopeAccess(
+      existingForm,
+      req.permissionScope || "all",
+      req.user,
+      DOC_OWNER_FIELDS.weekly4
+    );
+    if (!allowed) {
+      return res.status(403).json({ success: false, code: "PERMISSION_DENIED", message: "You do not have permission scope to update this form." });
+    }
     const formDiff = calculateDiff(existingForm, Payload);
     const updatedForm = await Weekly4Form.findByIdAndUpdate(
       formId,
@@ -644,6 +676,19 @@ exports.deleteWeekly4Form = async (req, res) => {
     if (!formId || !mongoose.Types.ObjectId.isValid(formId)) {
       return res.status(404).json({ message: "Form not found" });
     }
+    const existingForm = await Weekly4Form.findById(formId).lean();
+    if (!existingForm) {
+      return res.status(404).json({ message: "Form not found" });
+    }
+    const allowed = await hasRecordScopeAccess(
+      existingForm,
+      req.permissionScope || "all",
+      req.user,
+      DOC_OWNER_FIELDS.weekly4
+    );
+    if (!allowed) {
+      return res.status(403).json({ success: false, code: "PERMISSION_DENIED", message: "You do not have permission scope to delete this form." });
+    }
     const deletedForm = await Weekly4Form.findByIdAndDelete(formId);
 
     if (!deletedForm) {
@@ -670,7 +715,12 @@ exports.deleteWeekly4Form = async (req, res) => {
 // Get all Weekly4Forms for Admin
 exports.getAllweeklyForms = async (req, res) => {
   try {
-    const result = await buildWeekly4QueryAndPaginate(req, {});
+    const scopeFilter = await buildMongoScopeFilter(
+      req.permissionScope || "all",
+      req.user,
+      DOC_OWNER_FIELDS.weekly4
+    );
+    const result = await buildWeekly4QueryAndPaginate(req, scopeFilter);
     res.status(200).json({ success: true, ...result });
   } catch (error) {
     console.error("Error in getAllweeklyForms:", error);

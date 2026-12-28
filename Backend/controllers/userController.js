@@ -5,6 +5,12 @@ const { accountCreatedEmail } = require("../utils/emailTemplates");
 const { recordAuditLog, calculateDiff } = require("../utils/auditLogger");
 const { revokeUserTokens } = require("../utils/tokenCache");
 const { pickAllowed, isValidObjectId, isObserverOrAdmin } = require("../utils/securityHelpers");
+const {
+  DOC_OWNER_FIELDS,
+  resolveActionScope,
+  buildMongoScopeFilter,
+  hasRecordScopeAccess,
+} = require("../utils/permissionScope");
 
 const generateCustomerId = () => {
   const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
@@ -127,7 +133,11 @@ const createUser = async (req, res) => {
 const getAllUsers = async (req, res) => {
   try {
     const APIFeatures = require("../utils/apiFeatures");
-    const filter = {};
+    const filter = await buildMongoScopeFilter(
+      req.permissionScope || "all",
+      req.user,
+      DOC_OWNER_FIELDS.users
+    );
 
     // Base query
     let query = User.find(filter, "-password");
@@ -211,8 +221,18 @@ const getUserById = async (req, res) => {
     if (!isValidObjectId(userId)) {
       return res.status(400).json({ message: "Invalid user ID" });
     }
-    if (String(userId) !== String(req.user?.id) && !isObserverOrAdmin(req.user)) {
-      return res.status(403).json({ message: "Access denied. You can only view your own profile." });
+    const isSelf = String(userId) === String(req.user?.id || req.user?._id || "");
+    if (!isSelf) {
+      const { scope } = await resolveActionScope(req.user, "users", "canView");
+      const canAccess = await hasRecordScopeAccess(
+        { _id: userId },
+        scope,
+        req.user,
+        DOC_OWNER_FIELDS.users
+      );
+      if (!canAccess) {
+        return res.status(403).json({ message: "Access denied. You can only view your own profile." });
+      }
     }
 
     const user = await User.findById(userId, "-password");
@@ -275,6 +295,21 @@ const updateUserById = async (req, res) => {
     const existingUser = await User.findById(userId).select('-password');
     if (!existingUser) {
       return res.status(404).json({ message: "User not found" });
+    }
+
+    const editScope = req.permissionScope || "all";
+    const canEditTarget = await hasRecordScopeAccess(
+      existingUser,
+      editScope,
+      req.user,
+      DOC_OWNER_FIELDS.users
+    );
+    if (!canEditTarget) {
+      return res.status(403).json({
+        success: false,
+        code: "PERMISSION_DENIED",
+        message: "You do not have permission scope to edit this user.",
+      });
     }
 
     if (updateData.isActive !== undefined) {
@@ -352,12 +387,31 @@ const updateUserById = async (req, res) => {
 const deleteUserById = async (req, res) => {
   try {
     const { userId } = req.params;
+    if (!isValidObjectId(userId)) {
+      return res.status(400).json({ message: "Invalid user ID" });
+    }
 
-    const deletedUser = await User.findByIdAndDelete(userId);
-
-    if (!deletedUser) {
+    const existingUser = await User.findById(userId).lean();
+    if (!existingUser) {
       return res.status(404).json({ message: "User not found" });
     }
+
+    const deleteScope = req.permissionScope || "all";
+    const canDeleteTarget = await hasRecordScopeAccess(
+      existingUser,
+      deleteScope,
+      req.user,
+      DOC_OWNER_FIELDS.users
+    );
+    if (!canDeleteTarget) {
+      return res.status(403).json({
+        success: false,
+        code: "PERMISSION_DENIED",
+        message: "You do not have permission scope to delete this user.",
+      });
+    }
+
+    const deletedUser = await User.findByIdAndDelete(userId);
 
     // Invalidate all tokens for deleted user
     await revokeUserTokens(userId);

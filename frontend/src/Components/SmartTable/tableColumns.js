@@ -1641,6 +1641,7 @@ export const getReportForm1Columns = ({
   filterOptions = {},
   currentUserRole,
   onDelete,
+  viewOnly = false,
 }) => [
   {
     title: "Observer Name",
@@ -1808,7 +1809,7 @@ export const getReportForm1Columns = ({
             View Report
           </Button>
         </Link>
-        {currentUserRole === UserRole[1] && onDelete && (
+        {!viewOnly && currentUserRole === UserRole[1] && onDelete && (
           <Button
             size="md"
             variant="outline"
@@ -1834,6 +1835,7 @@ export const getReportForm2Columns = ({
   filterOptions = {},
   currentUserRole,
   onDelete,
+  viewOnly = false,
 }) => [
   {
     title: "Observer Name",
@@ -2016,7 +2018,7 @@ export const getReportForm2Columns = ({
             View Report
           </Button>
         </Link>
-        {currentUserRole === UserRole[1] && onDelete && (
+        {!viewOnly && currentUserRole === UserRole[1] && onDelete && (
           <Button
             size="md"
             variant="outline"
@@ -2067,6 +2069,7 @@ export const getReportForm3Columns = ({
   onDelete,
   onOverviewComment,
   canAddOverviewComment,
+  viewOnly = false,
 }) => [
   {
     title: "Observer Name",
@@ -2299,7 +2302,7 @@ export const getReportForm3Columns = ({
               View Report
             </Button>
           </Link>
-          {currentUserRole === UserRole[2] && record.isTeacherComplete && record.isObserverComplete && !record.isReflation && (
+          {!viewOnly && currentUserRole === UserRole[2] && record.isTeacherComplete && record.isObserverComplete && !record.isReflation && (
             <Link to={`/notebook-checking-proforma/complete/${record._id}`}>
               <Button
                 size="md"
@@ -2312,7 +2315,7 @@ export const getReportForm3Columns = ({
               </Button>
             </Link>
           )}
-          {isPermitted && isEligible && onOverviewComment && (
+          {!viewOnly && isPermitted && isEligible && onOverviewComment && (
             <Button
               size="md"
               variant={hasOverviewComment ? "solid" : "outline"}
@@ -2326,7 +2329,7 @@ export const getReportForm3Columns = ({
               {hasOverviewComment ? "Edit Overview Comment" : "Overview Comment"}
             </Button>
           )}
-          {currentUserRole === UserRole[1] && onDelete && (
+          {!viewOnly && currentUserRole === UserRole[1] && onDelete && (
             <Button
               size="md"
               variant="outline"
@@ -2348,7 +2351,7 @@ export const getReportForm3Columns = ({
 // ─────────────────────────────────────────────────────────────────────────────
 // 11. REPORTS — Form 4 (Weekly 4 Form Report)
 // ─────────────────────────────────────────────────────────────────────────────
-export const getReportForm4Columns = ({ data = [], currentUserRole, onDelete }) => [
+export const getReportForm4Columns = ({ data = [], currentUserRole, onDelete, viewOnly = false }) => [
   {
     title: "Observer Name",
     key: "observerName",
@@ -2436,7 +2439,7 @@ export const getReportForm4Columns = ({ data = [], currentUserRole, onDelete }) 
             View Report
           </Button>
         </Link>
-        {(currentUserRole === "Superadmin" || currentUserRole === "Observer") && onDelete && (
+        {!viewOnly && (currentUserRole === "Superadmin" || currentUserRole === "Observer") && onDelete && (
           <Button
             size="md"
             variant="outline"
@@ -2460,6 +2463,7 @@ export const getCoScholasticColumns = ({
   filterOptions = {},
   currentUserRole,
   onDelete,
+  viewOnly = false,
 }) => [
   {
     title: "Observer Name",
@@ -2620,8 +2624,8 @@ export const getCoScholasticColumns = ({
     title: "Action",
     key: "action",
     dataIndex: "action",
-    width: "400px",
-    minWidth: "360px",
+    width: viewOnly ? "160px" : "400px",
+    minWidth: viewOnly ? "140px" : "360px",
     render: (_, record) => {
       const { isTeacherCompletes, isObserverCompleted } = record;
       const renderAction = () => {
@@ -2639,7 +2643,7 @@ export const getCoScholasticColumns = ({
               </Button>
             </Link>
 
-            {((currentUserRole === "Observer" && !isObserverCompleted) ||
+            {!viewOnly && ((currentUserRole === "Observer" && !isObserverCompleted) ||
               (currentUserRole === "Teacher" && !isTeacherCompletes)) && (
               <Link to={`/co-scholastic/create/${record._id}`}>
                 <Button
@@ -2654,7 +2658,7 @@ export const getCoScholasticColumns = ({
               </Link>
             )}
 
-            {(currentUserRole === "Superadmin" || currentUserRole === "Observer") && (
+            {!viewOnly && (currentUserRole === "Superadmin" || currentUserRole === "Observer") && (
               <Link to={`/co-scholastic/edit/${record._id}`}>
                 <Button
                   size="sm"
@@ -2668,7 +2672,7 @@ export const getCoScholasticColumns = ({
               </Link>
             )}
 
-            {(!isTeacherCompletes || !isObserverCompleted) && (currentUserRole === "Superadmin" || (currentUserRole === "Observer" && isObserverCompleted)) && (
+            {!viewOnly && (!isTeacherCompletes || !isObserverCompleted) && (currentUserRole === "Superadmin" || (currentUserRole === "Observer" && isObserverCompleted)) && (
               <Reminder id={record?._id} type="coscholastic" size="sm" />
             )}
           </>
@@ -2678,7 +2682,7 @@ export const getCoScholasticColumns = ({
       return (
         <Flex gap={2} align="center" flexWrap="nowrap">
           {renderAction()}
-          {(currentUserRole === "Superadmin" || currentUserRole === "Observer") && onDelete && (
+          {!viewOnly && (currentUserRole === "Superadmin" || currentUserRole === "Observer") && onDelete && (
             <Button
               size="sm"
               variant="outline"

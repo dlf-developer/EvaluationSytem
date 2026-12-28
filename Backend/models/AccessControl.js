@@ -1,11 +1,20 @@
 const mongoose = require('mongoose');
 
+const SCOPE_ENUM = ['none', 'own', 'role', 'all'];
+
 const documentPermissionSchema = new mongoose.Schema({
-  canView:   { type: Boolean, default: true },
-  canCreate: { type: Boolean, default: false },
-  canEdit:   { type: Boolean, default: false },
-  canDelete: { type: Boolean, default: false },
-  canExport: { type: Boolean, default: false },
+  canView:      { type: Boolean },
+  canCreate:    { type: Boolean },
+  canEdit:      { type: Boolean },
+  canDelete:    { type: Boolean },
+  canExport:    { type: Boolean },
+  canComment:   { type: Boolean },
+  viewScope:    { type: String, enum: SCOPE_ENUM },
+  createScope:  { type: String, enum: SCOPE_ENUM },
+  editScope:    { type: String, enum: SCOPE_ENUM },
+  deleteScope:  { type: String, enum: SCOPE_ENUM },
+  exportScope:  { type: String, enum: SCOPE_ENUM },
+  commentScope: { type: String, enum: SCOPE_ENUM },
 }, { _id: false });
 
 const accessControlSchema = new mongoose.Schema({

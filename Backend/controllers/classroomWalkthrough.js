@@ -7,7 +7,13 @@ const User = require('../models/User');
 const sendEmail = require('../utils/emailService');
 const { formInitiatedEmail, formCompletedEmail, reminderEmail } = require('../utils/emailTemplates');
 const { recordAuditLog, calculateDiff } = require('../utils/auditLogger');
-const { escapeRegex, isValidObjectId, hasParticipantAccess } = require('../utils/securityHelpers');
+const { escapeRegex, isValidObjectId } = require('../utils/securityHelpers');
+const {
+    DOC_OWNER_FIELDS,
+    buildMongoScopeFilter,
+    hasRecordScopeAccess,
+    mergeMongoFilters,
+} = require('../utils/permissionScope');
 
 const resolveClassNames = async (forms) => {
     if (!forms) return forms;
@@ -460,19 +466,20 @@ exports.editWalkthrouForm = async (req, res) => {
     const formId = req.params.id;
 
     try {
-        // Fetch user details without sensitive fields
-        const user = await User.findById(userId, "-password -mobile -employeeId -customId");
-
-        // Check if the user has access as "Observer" or "SuperAdmin" or dual role
-        const isObserverOrAdmin = user && (user.access === "Observer" || user.isDualRole || user.access === "SuperAdmin" || user.access === "Superadmin");
-        if (!isObserverOrAdmin) {
-            return res.status(403).json({ message: "You do not have permission to edit this form." });
-        }
-
         // Check if the form exists
         const form = await Form2.findById(formId);
         if (!form) {
             return res.status(404).json({ message: "Form does not exist." });
+        }
+
+        const allowed = await hasRecordScopeAccess(
+            form,
+            req.permissionScope || "all",
+            req.user,
+            DOC_OWNER_FIELDS.walkthrough
+        );
+        if (!allowed) {
+            return res.status(403).json({ message: "You do not have permission to edit this form." });
         }
 
         // Prepare the update values
@@ -580,7 +587,13 @@ exports.getSignleForm = async (req, res) => {
         if (!Form?._id) {
             return res.status(404).json({ message: "Form not found." });
         }
-        if (!hasParticipantAccess(Form, req.user, ['teacherID', 'createdBy', 'grenralDetails.NameoftheVisitingTeacher', 'grenralDetails.NameoftheTeacher'], true)) {
+        const allowed = await hasRecordScopeAccess(
+            Form,
+            req.permissionScope || "all",
+            req.user,
+            DOC_OWNER_FIELDS.walkthrough
+        );
+        if (!allowed) {
             return res.status(403).json({ message: "You do not have permission." });
         }
 
@@ -629,7 +642,15 @@ exports.GetcreatedBy = async (req, res) => {
         return res.status(403).json({ message: "You do not have permission." });
     }
     try {
-        const result = await buildClassroomQueryAndPaginate(req, { createdBy: userId });
+        const scopeFilter = await buildMongoScopeFilter(
+            req.permissionScope || "own",
+            req.user,
+            DOC_OWNER_FIELDS.walkthrough
+        );
+        const result = await buildClassroomQueryAndPaginate(
+            req,
+            mergeMongoFilters({ createdBy: userId }, scopeFilter)
+        );
         res.status(200).json({ success: true, ...result });
     } catch (error) {
         console.error("Error Getting Classroom Walkthrough:", error);
@@ -643,9 +664,15 @@ exports.GetTeacherForm = async (req, res) => {
         return res.status(403).json({ message: "You do not have permission." });
     }
     try {
-        const result = await buildClassroomQueryAndPaginate(req, {
-            "grenralDetails.NameoftheVisitingTeacher": userId,
-        });
+        const scopeFilter = await buildMongoScopeFilter(
+            req.permissionScope || "own",
+            req.user,
+            DOC_OWNER_FIELDS.walkthrough
+        );
+        const result = await buildClassroomQueryAndPaginate(
+            req,
+            mergeMongoFilters({ "grenralDetails.NameoftheVisitingTeacher": userId }, scopeFilter)
+        );
         res.status(200).json({ success: true, ...result });
     } catch (error) {
         console.error("Error Getting Classroom Walkthrough:", error);
@@ -662,18 +689,22 @@ exports.TeacherContinueForm = async (req, res) => {
         // Fetch user details without sensitive fields
         const user = await User.findById(userId, "-password -mobile -employeeId -customId");
 
-        // Check if user has permission
-        const isTeacherOrAdmin = user && (user.access === "Teacher" || user.isDualRole || user.access === "SuperAdmin" || user.access === "Superadmin");
-        if (!isTeacherOrAdmin) {
-            return res.status(403).json({ message: "You do not have permission to update this form." });
-        }
         // Find the form
-        // const form = await Form2.findById(FormID);
         const form = await Form2.findById(FormID).populate('createdBy', 'email name').populate('grenralDetails.NameoftheVisitingTeacher',"email name");
 
 
         if (!form) {
             return res.status(404).json({ message: "Form not found." });
+        }
+
+        const allowed = await hasRecordScopeAccess(
+            form,
+            req.permissionScope || "own",
+            req.user,
+            DOC_OWNER_FIELDS.walkthrough
+        );
+        if (!allowed) {
+            return res.status(403).json({ message: "You do not have permission to update this form." });
         }
 
         // Update the form fields via findByIdAndUpdate to prevent Mongoose VersionError
@@ -710,7 +741,12 @@ exports.getClassRoomForms = async (req, res) => {
         return res.status(403).json({ message: "You do not have permission." });
     }
     try {
-        const result = await buildClassroomQueryAndPaginate(req, {});
+        const scopeFilter = await buildMongoScopeFilter(
+            req.permissionScope || "all",
+            req.user,
+            DOC_OWNER_FIELDS.walkthrough
+        );
+        const result = await buildClassroomQueryAndPaginate(req, scopeFilter);
         res.status(200).json({ success: true, ...result });
     } catch (error) {
         console.error("Error Getting Classroom Walkthrough:", error);
@@ -855,6 +891,19 @@ exports.ReminderFormTwo = async (req, res) => {
 exports.deleteFormTwo = async (req, res) => {
     const formId = req.params.id;
     try {
+        const existingForm = await Form2.findById(formId).lean();
+        if (!existingForm) {
+            return res.status(404).json({ message: "Form not found." });
+        }
+        const allowed = await hasRecordScopeAccess(
+            existingForm,
+            req.permissionScope || "all",
+            req.user,
+            DOC_OWNER_FIELDS.walkthrough
+        );
+        if (!allowed) {
+            return res.status(403).json({ success: false, code: "PERMISSION_DENIED", message: "You do not have permission scope to delete this form." });
+        }
         const deletedForm = await Form2.findByIdAndDelete(formId);
         if (!deletedForm) {
             return res.status(404).json({ message: "Form not found." });

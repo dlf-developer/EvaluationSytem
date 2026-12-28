@@ -185,7 +185,7 @@ function FormFourReport() {
   };
 
   const columns = useMemo(
-    () => getReportForm4Columns({ data, currentUserRole, onDelete: handleDeleteClick }),
+    () => getReportForm4Columns({ data, currentUserRole, viewOnly: true }),
     [data, currentUserRole]
   );
 

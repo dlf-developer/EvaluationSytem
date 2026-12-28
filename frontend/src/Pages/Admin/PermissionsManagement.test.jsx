@@ -5,11 +5,11 @@ import { getUserId } from "../../Utils/auth";
 import { isAdminFeaturesUnlocked, setAdminFeaturesUnlocked } from "../../Utils/adminUnlock";
 import {
   fetchPermissionsMatrixApi,
+  fetchPermissionUsersApi,
   updateRolePermissionsApi,
   updateUserPermissionsApi,
   resetUserPermissionsApi,
 } from "../../redux/permissionsApi";
-import { PermissionsProvider } from "../../context/PermissionsContext";
 
 jest.mock("../../Utils/auth", () => ({
   getUserId: jest.fn(() => ({ access: "Superadmin", name: "Admin User" })),
@@ -22,6 +22,7 @@ jest.mock("../../Utils/adminUnlock", () => ({
 
 jest.mock("../../redux/permissionsApi", () => ({
   fetchPermissionsMatrixApi: jest.fn(),
+  fetchPermissionUsersApi: jest.fn(),
   updateRolePermissionsApi: jest.fn(),
   updateUserPermissionsApi: jest.fn(),
   resetUserPermissionsApi: jest.fn(),
@@ -81,7 +82,12 @@ describe("PermissionsManagement Component", () => {
     getUserId.mockReturnValue({ access: "Superadmin", name: "Admin User" });
     isAdminFeaturesUnlocked.mockReturnValue(true);
     fetchPermissionsMatrixApi.mockResolvedValue(mockMatrixData);
+    fetchPermissionUsersApi.mockResolvedValue([
+      { _id: "user123", name: "Ritu Sharma", employeeId: "EMP-101", access: "Teacher", email: "ritu@dlps.co.in" },
+      { _id: "user456", name: "Arti Suri", employeeId: "001", access: "Observer", isDualRole: true, email: "arti@dlps.co.in" },
+    ]);
     updateRolePermissionsApi.mockResolvedValue({ success: true });
+    updateUserPermissionsApi.mockResolvedValue({ success: true });
   });
 
   test("renders modern Role Permissions Matrix with roles, batch controls and tabs", async () => {
@@ -160,5 +166,32 @@ describe("PermissionsManagement Component", () => {
     expect(screen.getByText("User-Specific Custom Overrides")).toBeInTheDocument();
     expect(screen.getByText("Ritu Sharma")).toBeInTheDocument();
     expect(screen.getByText("EMP-101")).toBeInTheDocument();
+  });
+
+  test("renders Export & Comment columns, applies Own Only preset, and supports User Override Effective Scope Preview", async () => {
+    render(<PermissionsManagement />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Export")).toBeInTheDocument();
+      expect(screen.getByText("Comment")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /own only preset/i }));
+    expect(screen.getByText(/You have unsaved permission modifications for/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /individual user overrides/i }));
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /edit overrides/i })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /edit overrides/i }));
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Customize Scopes & Permissions for Ritu Sharma/i)
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(/Per-Module Scope Overrides & Effective Access Preview/i)
+      ).toBeInTheDocument();
+    });
   });
 });

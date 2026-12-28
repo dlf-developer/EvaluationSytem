@@ -18,6 +18,7 @@ router.get('/my-permissions', authMiddleware, permissionController.getMyPermissi
 
 // Superadmin permissions matrix & management
 router.get('/matrix', authMiddleware, permissionController.getPermissionsMatrix);
+router.get('/users', authMiddleware, permissionController.listPermissionUsers);
 router.put('/role/:roleName', authMiddleware, permissionController.updateRolePermissions);
 router.put('/user/:userId', authMiddleware, permissionController.updateUserPermissions);
 router.delete('/user/:userId', authMiddleware, permissionController.resetUserPermissions);

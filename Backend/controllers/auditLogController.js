@@ -2,6 +2,11 @@ const AuditLog = require('../models/AuditLog');
 const { recordAuditLog } = require('../utils/auditLogger');
 const { parseUserAgent } = require('../utils/deviceParser');
 const { escapeRegex } = require('../utils/securityHelpers');
+const {
+  DOC_OWNER_FIELDS,
+  buildMongoScopeFilter,
+  mergeMongoFilters,
+} = require('../utils/permissionScope');
 
 /**
  * Fetch all audit logs with pagination and multi-field search/filtering.
@@ -83,14 +88,21 @@ exports.getAuditLogs = async (req, res) => {
     };
     const sortCriteria = parseSortParams(req.query, auditSortMap, { createdAt: -1 });
 
+    const scopeFilter = await buildMongoScopeFilter(
+      req.permissionScope || 'all',
+      req.user,
+      DOC_OWNER_FIELDS.auditLogs
+    );
+    const effectiveQuery = mergeMongoFilters(query, scopeFilter);
+
     const [logs, total] = await Promise.all([
-      AuditLog.find(query)
+      AuditLog.find(effectiveQuery)
         .populate('userId', 'name email access')
         .sort(sortCriteria)
         .skip(skip)
         .limit(limitNum)
         .lean(),
-      AuditLog.countDocuments(query),
+      AuditLog.countDocuments(effectiveQuery),
     ]);
 
     // Format logs: resolve email if generic & parse device info if missing
@@ -140,6 +152,12 @@ exports.getAuditStats = async (req, res) => {
     const startOfToday = new Date();
     startOfToday.setHours(0, 0, 0, 0);
 
+    const scopeFilter = await buildMongoScopeFilter(
+      req.permissionScope || 'all',
+      req.user,
+      DOC_OWNER_FIELDS.auditLogs
+    );
+
     const [
       totalCount,
       loginCount,
@@ -153,17 +171,17 @@ exports.getAuditStats = async (req, res) => {
       lessonPlansCount,
       bestPracticesCount,
     ] = await Promise.all([
-      AuditLog.countDocuments(),
-      AuditLog.countDocuments({ action: 'LOGIN' }),
-      AuditLog.countDocuments({ action: { $in: ['CREATE', 'BULK_CREATE'] } }),
-      AuditLog.countDocuments({ action: { $in: ['UPDATE', 'COMMENT', 'STATUS_CHANGE', 'ROLE_SWITCH'] } }),
-      AuditLog.countDocuments({ action: 'DELETE' }),
-      AuditLog.countDocuments({ action: { $in: ['DOWNLOAD', 'EXPORT'] } }),
-      AuditLog.countDocuments({ action: 'REMINDER' }),
-      AuditLog.countDocuments({ createdAt: { $gte: startOfToday } }),
-      AuditLog.countDocuments({ action: 'VIEW' }),
-      AuditLog.countDocuments({ module: 'Lesson Plans' }),
-      AuditLog.countDocuments({ module: 'Best Practices' }),
+      AuditLog.countDocuments(scopeFilter),
+      AuditLog.countDocuments(mergeMongoFilters(scopeFilter, { action: 'LOGIN' })),
+      AuditLog.countDocuments(mergeMongoFilters(scopeFilter, { action: { $in: ['CREATE', 'BULK_CREATE'] } })),
+      AuditLog.countDocuments(mergeMongoFilters(scopeFilter, { action: { $in: ['UPDATE', 'COMMENT', 'STATUS_CHANGE', 'ROLE_SWITCH'] } })),
+      AuditLog.countDocuments(mergeMongoFilters(scopeFilter, { action: 'DELETE' })),
+      AuditLog.countDocuments(mergeMongoFilters(scopeFilter, { action: { $in: ['DOWNLOAD', 'EXPORT'] } })),
+      AuditLog.countDocuments(mergeMongoFilters(scopeFilter, { action: 'REMINDER' })),
+      AuditLog.countDocuments(mergeMongoFilters(scopeFilter, { createdAt: { $gte: startOfToday } })),
+      AuditLog.countDocuments(mergeMongoFilters(scopeFilter, { action: 'VIEW' })),
+      AuditLog.countDocuments(mergeMongoFilters(scopeFilter, { module: 'Lesson Plans' })),
+      AuditLog.countDocuments(mergeMongoFilters(scopeFilter, { module: 'Best Practices' })),
     ]);
 
     res.status(200).json({

@@ -63,6 +63,8 @@ function LessonPlanPreviewDrawer({
   initialCommentsOpen = false,
   canEdit = false,
   canDelete = false,
+  canDownload = true,
+  canComment = true,
   classDetails = [],
 }) {
   const [loadingPreview, setLoadingPreview] = useState(false);
@@ -522,7 +524,7 @@ function LessonPlanPreviewDrawer({
           )}
         </div>
 
-        {commentsOpen && (
+        {commentsOpen && canComment && (
           <LessonPlanCommentsPanel
             comments={comments}
             loading={loadingComments}
@@ -561,21 +563,25 @@ function LessonPlanPreviewDrawer({
                 Delete
               </Button>
             )}
-            <Button
-              type={commentsOpen ? "secondary" : "default"}
-              icon={<MessageSquare className="w-3.5 h-3.5" />}
-              onClick={() => setCommentsOpen((prev) => !prev)}
-            >
-              {comments.length > 0 ? `Comment (${comments.length})` : "Comment"}
-            </Button>
-            <Button
-              type="primary"
-              icon={<Download className="w-4 h-4" />}
-              onClick={handleDownload}
-              loading={isDownloading}
-            >
-              Download
-            </Button>
+            {canComment && (
+              <Button
+                type={commentsOpen ? "secondary" : "default"}
+                icon={<MessageSquare className="w-3.5 h-3.5" />}
+                onClick={() => setCommentsOpen((prev) => !prev)}
+              >
+                {comments.length > 0 ? `Comment (${comments.length})` : "Comment"}
+              </Button>
+            )}
+            {canDownload && (
+              <Button
+                type="primary"
+                icon={<Download className="w-4 h-4" />}
+                onClick={handleDownload}
+                loading={isDownloading}
+              >
+                Download
+              </Button>
+            )}
           </div>
         </div>
       </div>

@@ -41,6 +41,8 @@
     "xlsx": "^0.18.5"
   },
   "scripts": {
+    "postinstall": "node scripts/strip-broken-sourcemaps.js",
+    "prestart": "node scripts/strip-broken-sourcemaps.js",
     "start": "react-scripts start",
     "start:dev": "env-cmd -f .env.development react-scripts start",
     "start:dlps": "env-cmd -f .env.dlps react-scripts start",

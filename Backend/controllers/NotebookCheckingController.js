@@ -7,7 +7,13 @@ const User = require("../models/User");
 const sendEmail = require("../utils/emailService");
 const { formInitiatedEmail, formCompletedEmail, reflectionSubmittedEmail, reminderEmail } = require("../utils/emailTemplates");
 const { recordAuditLog, calculateDiff } = require("../utils/auditLogger");
-const { escapeRegex, isValidObjectId, hasParticipantAccess } = require("../utils/securityHelpers");
+const { escapeRegex, isValidObjectId } = require("../utils/securityHelpers");
+const {
+  DOC_OWNER_FIELDS,
+  buildMongoScopeFilter,
+  hasRecordScopeAccess,
+  mergeMongoFilters,
+} = require("../utils/permissionScope");
 
 // Helper to strip non-hex characters (e.g. trailing period from copied links: "6a9e...bef.")
 const cleanId = (id) => (id ? id.toString().trim().replace(/[^a-f\d]/gi, "") : "");
@@ -586,7 +592,13 @@ exports.getSignleForm = async (req, res) => {
     if (!Form?._id) {
       return res.status(404).json({ message: "Form not found." });
     }
-    if (!hasParticipantAccess(Form, req.user, ["teacherID", "createdBy", "grenralDetails.NameofObserver"], true)) {
+    const allowed = await hasRecordScopeAccess(
+      Form,
+      req.permissionScope || "all",
+      req.user,
+      DOC_OWNER_FIELDS.notebook
+    );
+    if (!allowed) {
       return res.status(403).json({ message: "You do not have permission." });
     }
     res.status(200).send(Form);
@@ -830,7 +842,15 @@ exports.GetcreatedByID = async (req, res) => {
         { createdBy: userId, isObserverInitiation: { $ne: true } },
       ],
     };
-    const result = await buildNotebookQueryAndPaginate(req, baseCondition);
+    const scopeFilter = await buildMongoScopeFilter(
+      req.permissionScope || "own",
+      req.user,
+      DOC_OWNER_FIELDS.notebook
+    );
+    const result = await buildNotebookQueryAndPaginate(
+      req,
+      mergeMongoFilters(baseCondition, scopeFilter)
+    );
     res.status(200).json({
       success: true,
       ...result,
@@ -856,7 +876,15 @@ exports.GetObseverForm = async (req, res) => {
         { createdBy: userId, isObserverInitiation: true },
       ],
     };
-    const result = await buildNotebookQueryAndPaginate(req, baseCondition);
+    const scopeFilter = await buildMongoScopeFilter(
+      req.permissionScope || "own",
+      req.user,
+      DOC_OWNER_FIELDS.notebook
+    );
+    const result = await buildNotebookQueryAndPaginate(
+      req,
+      mergeMongoFilters(baseCondition, scopeFilter)
+    );
     res.status(200).json({
       success: true,
       ...result,
@@ -999,6 +1027,16 @@ exports.EditUpdateNotebook = async (req, res) => {
             return res.status(404).json({ message: "Form not found", success: false });
         }
 
+        const allowed = await hasRecordScopeAccess(
+            existingForm,
+            req.permissionScope || "all",
+            req.user,
+            DOC_OWNER_FIELDS.notebook
+        );
+        if (!allowed) {
+            return res.status(403).json({ success: false, code: "PERMISSION_DENIED", message: "You do not have permission scope to edit this form." });
+        }
+
         const targetRole = resolveEffectiveNotebookRole(req, existingForm);
         const isSubmittingObserverPart =
             targetRole === "Observer" || req.body?.isObserverComplete === true;
@@ -1076,7 +1114,12 @@ exports.GetNootbookForms = async (req, res) => {
   }
 
   try {
-    const result = await buildNotebookQueryAndPaginate(req, {});
+    const scopeFilter = await buildMongoScopeFilter(
+      req.permissionScope || "all",
+      req.user,
+      DOC_OWNER_FIELDS.notebook
+    );
+    const result = await buildNotebookQueryAndPaginate(req, scopeFilter);
     res.status(200).json({
       success: true,
       ...result,
@@ -1263,6 +1306,19 @@ exports.deleteFormThree = async (req, res) => {
     if (!formId || !mongoose.Types.ObjectId.isValid(formId)) {
       return res.status(400).json({ message: "Valid Form ID is required" });
     }
+    const existingForm = await Form3.findById(formId).lean();
+    if (!existingForm) {
+      return res.status(404).json({ message: "Form not found." });
+    }
+    const allowed = await hasRecordScopeAccess(
+      existingForm,
+      req.permissionScope || "all",
+      req.user,
+      DOC_OWNER_FIELDS.notebook
+    );
+    if (!allowed) {
+      return res.status(403).json({ success: false, code: "PERMISSION_DENIED", message: "You do not have permission scope to delete this form." });
+    }
     const deletedForm = await Form3.findByIdAndDelete(formId);
     if (!deletedForm) {
       return res.status(404).json({ message: "Form not found." });
@@ -1311,6 +1367,20 @@ exports.addObserverComment = async (req, res) => {
     const existingForm = await Form3.findById(formId);
     if (!existingForm) {
       return res.status(404).json({ success: false, message: "Notebook Checking form not found." });
+    }
+
+    const commentAllowedByScope = await hasRecordScopeAccess(
+      existingForm,
+      req.permissionScope || "all",
+      req.user,
+      DOC_OWNER_FIELDS.notebook
+    );
+    if (!commentAllowedByScope) {
+      return res.status(403).json({
+        success: false,
+        code: "PERMISSION_DENIED",
+        message: "You do not have comment scope permission for this Notebook Checking form.",
+      });
     }
 
     const isTeacherDone = Boolean(existingForm.isTeacherComplete);

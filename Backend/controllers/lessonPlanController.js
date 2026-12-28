@@ -24,6 +24,13 @@ const {
   buildLessonPlanPreview,
   convertOfficeFileToPdf,
 } = require('../utils/lessonPlanPreview');
+const {
+  DOC_OWNER_FIELDS,
+  resolveActionScope,
+  buildMongoScopeFilter,
+  hasRecordScopeAccess,
+  mergeMongoFilters,
+} = require('../utils/permissionScope');
 
 function parseStringArrayField(rawVal) {
   if (!rawVal) return [];
@@ -158,7 +165,15 @@ function sortCommentsChronologically(comments = []) {
   });
 }
 
-async function assertUserCanAccessPlanFile(req, plan) {
+async function assertUserCanAccessPlanFile(req, plan, scope = 'all') {
+  if (!plan) return false;
+  const scopeOk = await hasRecordScopeAccess(
+    plan,
+    scope,
+    req.user,
+    DOC_OWNER_FIELDS.lessonPlans
+  );
+  if (!scopeOk) return false;
   if (isSuperadmin(req.user)) return true;
   const approved = await getApprovedAssignmentsForUser(req.user?.id || req.user?._id);
   const approvedSlotSet = buildApprovedSlotSet(approved);
@@ -251,7 +266,15 @@ exports.getLessonPlans = async (req, res) => {
       ];
     }
 
-    const rawPlans = await LessonPlan.find(filter)
+    const viewScope = req.permissionScope || (adminUser ? 'all' : 'all');
+    const scopeFilter = await buildMongoScopeFilter(
+      viewScope,
+      req.user,
+      DOC_OWNER_FIELDS.lessonPlans
+    );
+    const effectiveFilter = mergeMongoFilters(filter, scopeFilter);
+
+    const rawPlans = await LessonPlan.find(effectiveFilter)
       .populate('createdBy', 'name email access employeeId designation')
       .populate('updatedBy', 'name email access')
       .populate('comments.createdBy', 'name email access employeeId designation')
@@ -300,6 +323,21 @@ exports.getSingleLessonPlan = async (req, res) => {
 
     if (!plan) {
       return res.status(404).json({ success: false, message: 'Lesson plan not found.' });
+    }
+
+    const viewScope = req.permissionScope || 'all';
+    const scopeAllowed = await hasRecordScopeAccess(
+      plan,
+      viewScope,
+      req.user,
+      DOC_OWNER_FIELDS.lessonPlans
+    );
+    if (!scopeAllowed) {
+      return res.status(403).json({
+        success: false,
+        code: 'PERMISSION_DENIED',
+        message: 'You do not have permission scope to view this lesson plan.',
+      });
     }
 
     if (!isSuperadmin(req.user)) {
@@ -532,15 +570,21 @@ exports.updateLessonPlan = async (req, res) => {
     }
 
     const currentUserId = String(req.user.id || req.user._id || '');
-    const isOwner = String(existing.createdBy) === currentUserId;
     const adminUser = isSuperadmin(req.user);
+    const editScope = req.permissionScope || (adminUser ? 'all' : 'own');
+    const canEditTarget = await hasRecordScopeAccess(
+      existing,
+      editScope,
+      req.user,
+      DOC_OWNER_FIELDS.lessonPlans
+    );
 
-    if (!adminUser && !isOwner) {
+    if (!canEditTarget) {
       if (newFileMeta?.storedName) removeUploadedFileFromDisk(newFileMeta.storedName);
       return res.status(403).json({
         success: false,
         code: 'PERMISSION_DENIED',
-        message: 'Only an Admin or the person who posted this lesson plan can edit it.',
+        message: 'You do not have permission scope to edit this lesson plan.',
       });
     }
 
@@ -714,10 +758,27 @@ exports.deleteLessonPlan = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Invalid lesson plan ID.' });
     }
 
-    const existing = await LessonPlan.findByIdAndDelete(req.params.id);
-    if (!existing) {
+    const existingDoc = await LessonPlan.findById(req.params.id).lean();
+    if (!existingDoc) {
       return res.status(404).json({ success: false, message: 'Lesson plan not found.' });
     }
+
+    const deleteScope = req.permissionScope || 'all';
+    const canDeleteTarget = await hasRecordScopeAccess(
+      existingDoc,
+      deleteScope,
+      req.user,
+      DOC_OWNER_FIELDS.lessonPlans
+    );
+    if (!canDeleteTarget) {
+      return res.status(403).json({
+        success: false,
+        code: 'PERMISSION_DENIED',
+        message: 'You do not have permission scope to delete this lesson plan.',
+      });
+    }
+
+    const existing = await LessonPlan.findByIdAndDelete(req.params.id);
 
     removeUploadedFileFromDisk(existing.file?.storedName);
 
@@ -765,13 +826,35 @@ exports.serveLessonPlanFile = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Lesson plan file not found.' });
     }
 
-    const hasAccess = await assertUserCanAccessPlanFile(req, plan);
+    const hasAccess = await assertUserCanAccessPlanFile(
+      req,
+      plan,
+      req.permissionScope || 'all'
+    );
     if (!hasAccess) {
       return res.status(403).json({
         success: false,
         code: 'ASSIGNMENT_SCOPE_DENIED',
-        message: 'You do not have Admin-approved access for this Class, Section, and Subject file.',
+        message: 'You do not have access for this Class, Section, and Subject file.',
       });
+    }
+
+    const isDownload = req.query.download === '1' || req.query.download === 'true';
+    if (isDownload) {
+      const { scope: exportScope } = await resolveActionScope(req.user, 'lessonPlans', 'canExport');
+      const canExportTarget = await hasRecordScopeAccess(
+        plan,
+        exportScope,
+        req.user,
+        DOC_OWNER_FIELDS.lessonPlans
+      );
+      if (!canExportTarget) {
+        return res.status(403).json({
+          success: false,
+          code: 'PERMISSION_DENIED',
+          message: 'You do not have export/download permission scope for this lesson plan.',
+        });
+      }
     }
 
     const safeName = path.basename(plan.file.storedName);
@@ -783,7 +866,6 @@ exports.serveLessonPlanFile = async (req, res) => {
       });
     }
 
-    const isDownload = req.query.download === '1' || req.query.download === 'true';
     const disposition = isDownload ? 'attachment' : 'inline';
     const downloadName = (plan.file.originalName || safeName).replace(/"/g, '');
 
@@ -841,16 +923,17 @@ exports.getLessonPlanPreview = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Lesson plan file not found.' });
     }
 
-    if (!isSuperadmin(req.user)) {
-      const approved = await getApprovedAssignmentsForUser(req.user.id || req.user._id);
-      const approvedSlotSet = buildApprovedSlotSet(approved);
-      if (!planHasApprovedSlot(plan, approvedSlotSet)) {
-        return res.status(403).json({
-          success: false,
-          code: 'ASSIGNMENT_SCOPE_DENIED',
-          message: 'You do not have Admin-approved access to preview this lesson plan.',
-        });
-      }
+    const hasPreviewAccess = await assertUserCanAccessPlanFile(
+      req,
+      plan,
+      req.permissionScope || 'all'
+    );
+    if (!hasPreviewAccess) {
+      return res.status(403).json({
+        success: false,
+        code: 'ASSIGNMENT_SCOPE_DENIED',
+        message: 'You do not have access to preview this lesson plan.',
+      });
     }
 
     const safeName = path.basename(plan.file.storedName);
@@ -895,16 +978,17 @@ exports.serveLessonPlanPdfPreview = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Lesson plan file not found.' });
     }
 
-    if (!isSuperadmin(req.user)) {
-      const approved = await getApprovedAssignmentsForUser(req.user.id || req.user._id);
-      const approvedSlotSet = buildApprovedSlotSet(approved);
-      if (!planHasApprovedSlot(plan, approvedSlotSet)) {
-        return res.status(403).json({
-          success: false,
-          code: 'ASSIGNMENT_SCOPE_DENIED',
-          message: 'You do not have Admin-approved access to preview this lesson plan.',
-        });
-      }
+    const hasPdfPreviewAccess = await assertUserCanAccessPlanFile(
+      req,
+      plan,
+      req.permissionScope || 'all'
+    );
+    if (!hasPdfPreviewAccess) {
+      return res.status(403).json({
+        success: false,
+        code: 'ASSIGNMENT_SCOPE_DENIED',
+        message: 'You do not have access to preview this lesson plan.',
+      });
     }
 
     const safeName = path.basename(plan.file.storedName);
@@ -2203,12 +2287,31 @@ exports.getLessonPlanComments = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Lesson plan not found.' });
     }
 
-    const hasAccess = await assertUserCanAccessPlanFile(req, plan);
+    const viewScope = req.permissionScope || 'all';
+    const scopeAllowed = await hasRecordScopeAccess(
+      plan,
+      viewScope,
+      req.user,
+      DOC_OWNER_FIELDS.lessonPlans
+    );
+    if (!scopeAllowed) {
+      return res.status(403).json({
+        success: false,
+        code: 'PERMISSION_DENIED',
+        message: 'You do not have permission scope to view this lesson plan.',
+      });
+    }
+
+    const hasAccess = await assertUserCanAccessPlanFile(
+      req,
+      plan,
+      req.permissionScope || 'all'
+    );
     if (!hasAccess) {
       return res.status(403).json({
         success: false,
         code: 'ASSIGNMENT_SCOPE_DENIED',
-        message: 'You do not have access to view or comment on this lesson plan.',
+        message: 'You do not have access to view comments on this lesson plan.',
       });
     }
 
@@ -2252,7 +2355,26 @@ exports.addLessonPlanComment = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Lesson plan not found.' });
     }
 
-    const hasAccess = await assertUserCanAccessPlanFile(req, plan);
+    const viewScope = req.permissionScope || 'all';
+    const scopeAllowed = await hasRecordScopeAccess(
+      plan,
+      viewScope,
+      req.user,
+      DOC_OWNER_FIELDS.lessonPlans
+    );
+    if (!scopeAllowed) {
+      return res.status(403).json({
+        success: false,
+        code: 'PERMISSION_DENIED',
+        message: 'You do not have permission scope to view this lesson plan.',
+      });
+    }
+
+    const hasAccess = await assertUserCanAccessPlanFile(
+      req,
+      plan,
+      req.permissionScope || 'all'
+    );
     if (!hasAccess) {
       return res.status(403).json({
         success: false,

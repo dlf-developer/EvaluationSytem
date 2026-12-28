@@ -73,6 +73,13 @@ const notebookAvg = (forms) => {
     return parseFloat((totalPctSum / validFormsCount / 10).toFixed(2));
 };
 
+const {
+    DOC_OWNER_FIELDS,
+    buildMongoScopeFilter,
+    hasRecordScopeAccess,
+    mergeMongoFilters,
+} = require('../utils/permissionScope');
+
 // ── Create ────────────────────────────────────────────────────────────────────
 const createAccountability = async (req, res) => {
     try {
@@ -85,11 +92,17 @@ const createAccountability = async (req, res) => {
     }
 };
 
-// ── Get all (for current user) ────────────────────────────────────────────────
+// ── Get all (scoped by View permission: own / role / all) ─────────────────────
 const getAccountabilities = async (req, res) => {
     try {
-        const userId = req.params.userId || req.user.id;
-        const forms = await AccountabilityMechanism.find({ userId })
+        const baseFilter = req.params.userId ? { userId: req.params.userId } : {};
+        const scopeFilter = await buildMongoScopeFilter(
+            req.permissionScope || 'own',
+            req.user,
+            DOC_OWNER_FIELDS.accountability
+        );
+        const filter = mergeMongoFilters(baseFilter, scopeFilter);
+        const forms = await AccountabilityMechanism.find(filter)
             .sort({ createdAt: -1 })
             .populate('userId', '-password -mobile -employeeId')
             .populate('teachers', '-password -mobile -employeeId');
@@ -106,6 +119,15 @@ const getSingleAccountability = async (req, res) => {
             .populate('userId', '-password -mobile -employeeId')
             .populate('teachers', '-password -mobile -employeeId');
         if (!form) return res.status(404).json({ success: false, message: 'Form not found' });
+        const allowed = await hasRecordScopeAccess(
+            form,
+            req.permissionScope || 'all',
+            req.user,
+            DOC_OWNER_FIELDS.accountability
+        );
+        if (!allowed) {
+            return res.status(403).json({ success: false, code: 'PERMISSION_DENIED', message: 'You do not have permission scope to view this form.' });
+        }
         res.status(200).json({ success: true, data: form });
     } catch (error) {
         res.status(500).json({ success: false, message: 'Error fetching form', error: error.message });
@@ -147,13 +169,23 @@ const calculateScoresForForm = (body) => {
 // ── Update / Save draft ───────────────────────────────────────────────────────
 const updateAccountability = async (req, res) => {
     try {
+        const existing = await AccountabilityMechanism.findById(req.params.id).lean();
+        if (!existing) return res.status(404).json({ success: false, message: 'Form not found' });
+        const allowed = await hasRecordScopeAccess(
+            existing,
+            req.permissionScope || 'all',
+            req.user,
+            DOC_OWNER_FIELDS.accountability
+        );
+        if (!allowed) {
+            return res.status(403).json({ success: false, code: 'PERMISSION_DENIED', message: 'You do not have permission scope to edit this form.' });
+        }
         calculateScoresForForm(req.body);
         const updated = await AccountabilityMechanism.findByIdAndUpdate(
             req.params.id,
             req.body,
             { new: true }
         ).populate('teachers', '-password -mobile -employeeId');
-        if (!updated) return res.status(404).json({ success: false, message: 'Form not found' });
         res.status(200).json({ success: true, message: 'Saved successfully', data: updated });
     } catch (error) {
         res.status(500).json({ success: false, message: 'Error saving form', error: error.message });
@@ -163,13 +195,23 @@ const updateAccountability = async (req, res) => {
 // ── Publish ───────────────────────────────────────────────────────────────────
 const publishAccountability = async (req, res) => {
     try {
+        const existing = await AccountabilityMechanism.findById(req.params.id).lean();
+        if (!existing) return res.status(404).json({ success: false, message: 'Form not found' });
+        const allowed = await hasRecordScopeAccess(
+            existing,
+            req.permissionScope || 'all',
+            req.user,
+            DOC_OWNER_FIELDS.accountability
+        );
+        if (!allowed) {
+            return res.status(403).json({ success: false, code: 'PERMISSION_DENIED', message: 'You do not have permission scope to publish this form.' });
+        }
         calculateScoresForForm(req.body);
         const updated = await AccountabilityMechanism.findByIdAndUpdate(
             req.params.id,
             { ...req.body, isDraft: false, isComplete: true },
             { new: true }
         ).populate('teachers', '-password -mobile -employeeId');
-        if (!updated) return res.status(404).json({ success: false, message: 'Form not found' });
         res.status(200).json({ success: true, message: 'Published successfully', data: updated });
     } catch (error) {
         res.status(500).json({ success: false, message: 'Error publishing form', error: error.message });
@@ -179,8 +221,18 @@ const publishAccountability = async (req, res) => {
 // ── Delete ────────────────────────────────────────────────────────────────────
 const deleteAccountability = async (req, res) => {
     try {
-        const deleted = await AccountabilityMechanism.findByIdAndDelete(req.params.id);
-        if (!deleted) return res.status(404).json({ success: false, message: 'Form not found' });
+        const existing = await AccountabilityMechanism.findById(req.params.id).lean();
+        if (!existing) return res.status(404).json({ success: false, message: 'Form not found' });
+        const allowed = await hasRecordScopeAccess(
+            existing,
+            req.permissionScope || 'all',
+            req.user,
+            DOC_OWNER_FIELDS.accountability
+        );
+        if (!allowed) {
+            return res.status(403).json({ success: false, code: 'PERMISSION_DENIED', message: 'You do not have permission scope to delete this form.' });
+        }
+        await AccountabilityMechanism.findByIdAndDelete(req.params.id);
         res.status(200).json({ success: true, message: 'Deleted successfully' });
     } catch (error) {
         res.status(500).json({ success: false, message: 'Error deleting form', error: error.message });

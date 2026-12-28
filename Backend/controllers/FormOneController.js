@@ -7,8 +7,14 @@ const Notification = require("../models/notification");
 const ClassDetails = require("../models/ClassDetails");
 const activity = require("../models/Activity");
 const { recordAuditLog, calculateDiff } = require("../utils/auditLogger");
-const { escapeRegex, pickAllowed, isValidObjectId, isObserverOrAdmin, hasParticipantAccess } = require("../utils/securityHelpers");
+const { escapeRegex, pickAllowed, isValidObjectId } = require("../utils/securityHelpers");
 const { mergeForm1Section } = require("../utils/formOneHelper");
+const {
+  DOC_OWNER_FIELDS,
+  buildMongoScopeFilter,
+  hasRecordScopeAccess,
+  mergeMongoFilters,
+} = require("../utils/permissionScope");
 
 //jab teacher form 1 ko direct init karta hai tab ye function kam karta hai
 
@@ -648,7 +654,15 @@ exports.getuserForm = async (req, res) => {
         { userId, isObserverInitiation: { $ne: true } },
       ],
     };
-    const result = await buildFormOneQueryAndPaginate(req, baseCondition);
+    const scopeFilter = await buildMongoScopeFilter(
+      req.permissionScope || "own",
+      req.user,
+      DOC_OWNER_FIELDS.fortnightly
+    );
+    const result = await buildFormOneQueryAndPaginate(
+      req,
+      mergeMongoFilters(baseCondition, scopeFilter)
+    );
     res.status(200).json({ success: true, Combined: result.data, ...result });
   } catch (err) {
     console.error("Error in getuserForm:", err);
@@ -668,7 +682,15 @@ exports.GetObseverForm1 = async (req, res) => {
         { userId, isObserverInitiation: true },
       ],
     };
-    const result = await buildFormOneQueryAndPaginate(req, baseCondition);
+    const scopeFilter = await buildMongoScopeFilter(
+      req.permissionScope || "own",
+      req.user,
+      DOC_OWNER_FIELDS.fortnightly
+    );
+    const result = await buildFormOneQueryAndPaginate(
+      req,
+      mergeMongoFilters(baseCondition, scopeFilter)
+    );
     res.status(200).json({ success: true, Combined: result.data, ...result });
   } catch (error) {
     console.error("Error Getting Fortnightly Monitor Observer Forms:", error);
@@ -692,7 +714,13 @@ exports.getSingleuserForm = async (req, res) => {
     if (!data) {
       return res.status(404).json({ message: "Form not found" });
     }
-    if (!hasParticipantAccess(data, req.user, ["teacherID", "coordinatorID", "userId"], true)) {
+    const allowed = await hasRecordScopeAccess(
+      data,
+      req.permissionScope || "all",
+      req.user,
+      DOC_OWNER_FIELDS.fortnightly
+    );
+    if (!allowed) {
       return res.status(403).json({ message: "You do not have permission to view this form." });
     }
     res.status(200).send(data);
@@ -713,7 +741,13 @@ exports.FormFill = async (req, res) => {
     if (!data) {
       return res.status(404).json({ message: "Form not found" });
     }
-    if (!hasParticipantAccess(data, req.user, ["teacherID", "coordinatorID", "userId"], true)) {
+    const allowed = await hasRecordScopeAccess(
+      data,
+      req.permissionScope || "all",
+      req.user,
+      DOC_OWNER_FIELDS.fortnightly
+    );
+    if (!allowed) {
       return res.status(403).json({ message: "You do not have permission to update this form." });
     }
     const {
@@ -991,7 +1025,12 @@ exports.GetFormOneAdmin = async (req, res) => {
   }
 
   try {
-    const result = await buildFormOneQueryAndPaginate(req, {});
+    const scopeFilter = await buildMongoScopeFilter(
+      req.permissionScope || "all",
+      req.user,
+      DOC_OWNER_FIELDS.fortnightly
+    );
+    const result = await buildFormOneQueryAndPaginate(req, scopeFilter);
     res.status(200).json({ success: true, ...result });
   } catch (error) {
     console.error("Error Getting Form One Admin:", error);
@@ -1115,6 +1154,19 @@ exports.ReminderFormOne = async (req, res) => {
 exports.deleteFormOne = async (req, res) => {
   const formId = req.params.id;
   try {
+    const existingForm = await Form1.findById(formId).lean();
+    if (!existingForm) {
+      return res.status(404).json({ message: "Form not found." });
+    }
+    const allowed = await hasRecordScopeAccess(
+      existingForm,
+      req.permissionScope || "all",
+      req.user,
+      DOC_OWNER_FIELDS.fortnightly
+    );
+    if (!allowed) {
+      return res.status(403).json({ success: false, code: "PERMISSION_DENIED", message: "You do not have permission scope to delete this form." });
+    }
     const deletedForm = await Form1.findByIdAndDelete(formId);
     if (!deletedForm) {
       return res.status(404).json({ message: "Form not found." });

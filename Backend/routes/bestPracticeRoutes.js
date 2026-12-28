@@ -4,8 +4,8 @@ const authMiddleware = require('../middleware/authMiddleware');
 const checkPermission = require('../middleware/checkPermission');
 const bestPracticeController = require('../controllers/bestPracticeController');
 
-// Read access for authenticated users (Teachers and Admins)
-router.get('/', authMiddleware, bestPracticeController.getBestPractices);
+// Scoped read access (respects View scope: Own / Role / All)
+router.get('/', authMiddleware, checkPermission('bestPractices', 'canView'), bestPracticeController.getBestPractices);
 
 // Permission-checked mutation routes
 router.post('/', authMiddleware, checkPermission('bestPractices', 'canCreate'), bestPracticeController.createBestPractice);

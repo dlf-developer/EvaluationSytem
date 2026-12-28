@@ -2,18 +2,30 @@ import React, { createContext, useContext, useState, useEffect, useCallback } fr
 import { getUserId } from "../Utils/auth";
 import { fetchMyPermissionsApi } from "../redux/permissionsApi";
 import { isAdminFeaturesUnlocked } from "../Utils/adminUnlock";
+import {
+  ACTION_TO_SCOPE_KEY,
+  getDefaultDocScopes,
+  isRecordAllowedByScope,
+  normalizeDocKey,
+  normalizeFrontendDocPermission,
+} from "../Utils/permissionScope";
 
 const PermissionsContext = createContext(null);
 
 export const PermissionsProvider = ({ children }) => {
   const userData = getUserId();
-  const userRole = userData?.access;
+  const userRole = userData?.activeRole || userData?.access;
   const userId = userData?.id || userData?._id;
 
   const [permissions, setPermissions] = useState(() => {
     try {
       const cached = localStorage.getItem("dlf_effective_permissions");
-      return cached ? JSON.parse(cached) : null;
+      if (!cached) return null;
+      const parsed = JSON.parse(cached);
+      if (parsed?.role && userRole && parsed.role !== userRole) {
+        return null;
+      }
+      return parsed;
     } catch {
       return null;
     }
@@ -64,24 +76,20 @@ export const PermissionsProvider = ({ children }) => {
     (routePath) => {
       if (!routePath) return true;
 
-      // Sensitive Admin tabs require PIN unlock
       if (["/audit-logs", "/analytics-insights", "/permissions"].includes(routePath)) {
         if (userRole !== "Superadmin") return false;
         return isAdminUnlocked;
       }
 
-      // If Superadmin, allow unless explicitly turned off
       if (userRole === "Superadmin") {
         if (permissions?.tabs?.[routePath] === false) return false;
         return true;
       }
 
-      // Check resolved tabs configuration
       if (permissions?.tabs && permissions.tabs[routePath] !== undefined) {
         return Boolean(permissions.tabs[routePath]);
       }
 
-      // Defaults based on role if API is still loading
       if (userRole === "Observer") {
         const observerAllowed = [
           "/dashboard",
@@ -121,52 +129,70 @@ export const PermissionsProvider = ({ children }) => {
   );
 
   /**
-   * Check if user can perform a specific document operation
-   * @param {string} docType - e.g. 'fortnightly', 'bestPractices', 'notebook', etc.
-   * @param {string} action - 'canDelete' | 'canEdit' | 'canCreate' | 'canExport' | 'canView'
+   * Resolve effective access scope ('none' | 'own' | 'role' | 'all') for a module & action.
+   */
+  const getScope = useCallback(
+    (docType, action) => {
+      if (!docType || !action) return "none";
+      const docKey = normalizeDocKey(docType);
+
+      if (docKey === "auditLogs" && (action === "canDelete" || action === "canEdit")) {
+        return "none";
+      }
+
+      const rawDocPerms = permissions?.documents?.[docKey];
+      const scopeKey = ACTION_TO_SCOPE_KEY[action];
+      if (rawDocPerms && scopeKey) {
+        const normalized = normalizeFrontendDocPermission(
+          rawDocPerms,
+          userRole || "Teacher",
+          docKey
+        );
+        return normalized[scopeKey] || "none";
+      }
+
+      const defaults = getDefaultDocScopes(docKey, userRole || "Teacher");
+      return (scopeKey && defaults[scopeKey]) || "none";
+    },
+    [permissions, userRole]
+  );
+
+  /**
+   * Check whether a user can perform `action` on a specific `record` respecting Own / Role / All scope.
+   */
+  const canPerformOnRecord = useCallback(
+    (docType, action, record) => {
+      const scope = getScope(docType, action);
+      if (scope === "none") return false;
+      if (!record) return true;
+      return isRecordAllowedByScope(scope, record, userData);
+    },
+    [getScope, userData]
+  );
+
+  /**
+   * Backward-compatible boolean capability check (and optional record-scoped check).
    */
   const canPerform = useCallback(
-    (docType, action) => {
-      if (!docType || !action) return false;
-
-      // Audit logs are tamper-proof immutable
-      if (docType === "auditLogs" && (action === "canDelete" || action === "canEdit")) {
-        return false;
+    (docType, action, record = null) => {
+      const scope = getScope(docType, action);
+      if (scope === "none") return false;
+      if (record) {
+        return isRecordAllowedByScope(scope, record, userData);
       }
-
-      // Check resolved document action permissions
-      const docPerms = permissions?.documents?.[docType];
-      if (docPerms && docPerms[action] !== undefined) {
-        return Boolean(docPerms[action]);
-      }
-
-      // Fallback defaults: Superadmin allowed by default
-      if (userRole === "Superadmin") return true;
-
-      // Observer default: canCreate, canEdit, canExport (no canDelete)
-      if (userRole === "Observer") {
-        if (action === "canDelete") return false;
-        if (["canView", "canCreate", "canEdit", "canExport"].includes(action)) return true;
-      }
-
-      // Teacher default: canView, canCreate, canEdit (no canDelete, no canExport)
-      if (userRole === "Teacher") {
-        if (action === "canDelete" || action === "canExport") return false;
-        if (["canView", "canCreate", "canEdit"].includes(action)) return true;
-      }
-
-      return false;
+      return true;
     },
-    [userRole, permissions]
+    [getScope, userData]
   );
 
   const value = {
     permissions,
     loading,
-    isAdminUnlocked,
+    refreshPermissions,
     hasTabAccess,
     canPerform,
-    refreshPermissions,
+    getScope,
+    canPerformOnRecord,
   };
 
   return (
@@ -177,17 +203,17 @@ export const PermissionsProvider = ({ children }) => {
 };
 
 export const usePermissions = () => {
-  const context = useContext(PermissionsContext);
-  if (!context) {
-    // Return safe fallback helpers if called outside Provider
+  const ctx = useContext(PermissionsContext);
+  if (!ctx) {
     return {
       permissions: null,
       loading: false,
-      isAdminUnlocked: false,
+      refreshPermissions: async () => {},
       hasTabAccess: () => true,
       canPerform: (_doc, action) => action !== "canDelete",
-      refreshPermissions: () => {},
+      getScope: (_doc, action) => (action === "canDelete" ? "none" : "all"),
+      canPerformOnRecord: (_doc, action) => action !== "canDelete",
     };
   }
-  return context;
+  return ctx;
 };

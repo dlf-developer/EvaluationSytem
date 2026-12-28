@@ -397,9 +397,7 @@ function FormThreeReport() {
     const baseCols = getReportForm3Columns({
       data,
       currentUserRole,
-      onDelete: handleDeleteClick,
-      onOverviewComment: handleOverviewCommentClick,
-      canAddOverviewComment,
+      viewOnly: true,
     });
     return baseCols.map((col) => {
       if (col.key === "className" && filterOptions?.classes?.length > 0) {

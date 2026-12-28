@@ -285,7 +285,7 @@ function FormFiveReport() {
         data,
         filterOptions,
         currentUserRole,
-        onDelete: handleDeleteClick,
+        viewOnly: true,
       }),
     [data, filterOptions, currentUserRole]
   );

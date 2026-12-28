@@ -4,8 +4,9 @@ const sendEmail = require("../utils/emailService");
 const Form1 = require("../models/Form1");
 const Notification = require("../models/notification");
 const Activity = require("../models/Activity");
-const { isValidObjectId, hasParticipantAccess } = require("../utils/securityHelpers");
+const { isValidObjectId } = require("../utils/securityHelpers");
 const { mergeForm1Section } = require("../utils/formOneHelper");
+const { DOC_OWNER_FIELDS, hasRecordScopeAccess } = require("../utils/permissionScope");
 
 // Create Form
 exports.createForm = async (req, res) => {
@@ -225,7 +226,13 @@ exports.EditUpdate = async (req, res) => {
         .json({ message: "Form not found", success: false });
     }
 
-    if (!hasParticipantAccess(existingForm, req.user, ["teacherID", "coordinatorID", "userId"], true)) {
+    const allowed = await hasRecordScopeAccess(
+      existingForm,
+      req.permissionScope || "all",
+      req.user,
+      DOC_OWNER_FIELDS.fortnightly
+    );
+    if (!allowed) {
       return res.status(403).json({ message: "You do not have permission to update this form.", success: false });
     }
 

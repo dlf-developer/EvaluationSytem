@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const authMiddleware = require('../middleware/authMiddleware');
+const checkPermission = require('../middleware/checkPermission');
 const {
   getAuditLogs,
   getAuditStats,
@@ -8,22 +9,9 @@ const {
   rejectMutation,
 } = require('../controllers/auditLogController');
 
-// Middleware to restrict access to Superadmin (Admin)
-const requireSuperadmin = (req, res, next) => {
-  const role = req.user?.access || req.user?.activeRole;
-  if (role !== 'Superadmin') {
-    return res.status(403).json({
-      success: false,
-      message: 'Access denied. Only Superadmin has audit log access.',
-    });
-  }
-
-  next();
-};
-
-// Read routes
-router.get('/', authMiddleware, requireSuperadmin, getAuditLogs);
-router.get('/stats', authMiddleware, requireSuperadmin, getAuditStats);
+// Read routes (gated by Permissions tab View scope for auditLogs)
+router.get('/', authMiddleware, checkPermission('auditLogs', 'canView'), getAuditLogs);
+router.get('/stats', authMiddleware, checkPermission('auditLogs', 'canView'), getAuditStats);
 
 // Client-initiated audit recording (e.g. file downloads, exports, sensitive views)
 router.post('/record', authMiddleware, recordClientAuditLog);

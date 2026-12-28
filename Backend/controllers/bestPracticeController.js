@@ -1,5 +1,10 @@
 const BestPractice = require('../models/BestPractice');
 const { recordAuditLog } = require('../utils/auditLogger');
+const {
+    DOC_OWNER_FIELDS,
+    buildMongoScopeFilter,
+    hasRecordScopeAccess,
+} = require('../utils/permissionScope');
 
 const ALLOWED_FIELDS = new Set([
     'id',
@@ -107,7 +112,13 @@ function validateAndNormalizePractice(raw, indexLabel = '') {
  */
 exports.getBestPractices = async (req, res) => {
     try {
-        const practices = await BestPractice.find().sort({ createdAt: -1 });
+        const scope = req.permissionScope || 'all';
+        const scopeFilter = await buildMongoScopeFilter(
+            scope,
+            req.user,
+            DOC_OWNER_FIELDS.bestPractices
+        );
+        const practices = await BestPractice.find(scopeFilter).sort({ createdAt: -1 });
         return res.status(200).json({
             success: true,
             count: practices.length,
@@ -129,13 +140,6 @@ exports.getBestPractices = async (req, res) => {
  */
 exports.createBestPractice = async (req, res) => {
     try {
-        if (req.user?.access !== 'Superadmin') {
-            return res.status(403).json({
-                success: false,
-                message: 'Access restricted: Only administrators can add best practices.',
-            });
-        }
-
         const { errors, doc } = validateAndNormalizePractice(req.body);
         if (errors.length > 0) {
             return res.status(400).json({
@@ -195,13 +199,6 @@ exports.createBestPractice = async (req, res) => {
  */
 exports.createBestPracticesBulk = async (req, res) => {
     try {
-        if (req.user?.access !== 'Superadmin') {
-            return res.status(403).json({
-                success: false,
-                message: 'Access restricted: Only administrators can add best practices.',
-            });
-        }
-
         const rawList = Array.isArray(req.body)
             ? req.body
             : Array.isArray(req.body?.practices)
@@ -290,23 +287,33 @@ exports.createBestPracticesBulk = async (req, res) => {
  */
 exports.deleteBestPractice = async (req, res) => {
     try {
-        if (req.user?.access !== 'Superadmin') {
-            return res.status(403).json({
-                success: false,
-                message: 'Access restricted: Only administrators can remove best practices.',
-            });
-        }
-
         const { id } = req.params;
         const query = isNaN(id) ? { _id: id } : { id: Number(id) };
 
-        const deleted = await BestPractice.findOneAndDelete(query);
-        if (!deleted) {
+        const existing = await BestPractice.findOne(query).lean();
+        if (!existing) {
             return res.status(404).json({
                 success: false,
                 message: 'Best practice not found.',
             });
         }
+
+        const scope = req.permissionScope || 'all';
+        const allowed = await hasRecordScopeAccess(
+            existing,
+            scope,
+            req.user,
+            DOC_OWNER_FIELDS.bestPractices
+        );
+        if (!allowed) {
+            return res.status(403).json({
+                success: false,
+                code: 'PERMISSION_DENIED',
+                message: 'You do not have permission scope to delete this best practice.',
+            });
+        }
+
+        const deleted = await BestPractice.findOneAndDelete({ _id: existing._id });
 
         recordAuditLog({
             req,

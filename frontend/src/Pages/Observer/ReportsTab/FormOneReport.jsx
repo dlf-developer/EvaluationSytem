@@ -272,7 +272,7 @@ function FormOneReport() {
     const baseCols = getReportForm1Columns({
       data,
       currentUserRole,
-      onDelete: handleDeleteClick,
+      viewOnly: true,
     });
     return baseCols.map((col) => {
       if (col.key === "className" && filterOptions?.classes?.length > 0) {

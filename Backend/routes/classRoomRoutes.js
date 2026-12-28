@@ -7,12 +7,12 @@ const { createForm, getSignleForm, TeacherContinueForm, GetcreatedBy, GetTeacher
 
 router.post('/create', authMiddleware, checkPermission('walkthrough', 'canCreate'), createForm);
 router.post('/duplicate/:id', authMiddleware, checkPermission('walkthrough', 'canCreate'), duplicateWalkthroughForm);
-router.get('/get/:id', authMiddleware, getSignleForm);
+router.get('/get/:id', authMiddleware, checkPermission('walkthrough', 'canView'), getSignleForm);
 router.put('/edit/:id', authMiddleware, checkPermission('walkthrough', 'canEdit'), editWalkthrouForm);
-router.post('/teacher/:id', authMiddleware, TeacherContinueForm);
-router.get('/get', authMiddleware, sessionMiddleware, GetcreatedBy);
-router.get('/teachers/get', authMiddleware, sessionMiddleware, GetTeacherForm);
-router.get('/teachers/get/all', authMiddleware, sessionMiddleware, getClassRoomForms);
+router.post('/teacher/:id', authMiddleware, checkPermission('walkthrough', 'canEdit'), TeacherContinueForm);
+router.get('/get', authMiddleware, checkPermission('walkthrough', 'canView'), sessionMiddleware, GetcreatedBy);
+router.get('/teachers/get', authMiddleware, checkPermission('walkthrough', 'canView'), sessionMiddleware, GetTeacherForm);
+router.get('/teachers/get/all', authMiddleware, checkPermission('walkthrough', 'canView'), sessionMiddleware, getClassRoomForms);
 router.post('/reminder/:id', authMiddleware, ReminderFormTwo);
 router.delete('/delete/:id', authMiddleware, checkPermission('walkthrough', 'canDelete'), deleteFormTwo);
 

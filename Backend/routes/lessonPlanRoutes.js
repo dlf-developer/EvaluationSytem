@@ -120,7 +120,7 @@ router.get(
 router.post(
   '/:id/comments',
   authMiddleware,
-  checkPermission('lessonPlans', 'canView'),
+  checkPermission('lessonPlans', 'canComment'),
   lessonPlanController.addLessonPlanComment
 );
 

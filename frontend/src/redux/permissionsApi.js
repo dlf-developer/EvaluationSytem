@@ -35,6 +35,19 @@ export const fetchPermissionsMatrixApi = async () => {
 };
 
 /**
+ * Fetch active users list for User Overrides picker
+ * Superadmin only
+ * GET /api/permissions/users
+ */
+export const fetchPermissionUsersApi = async () => {
+  const res = await instance.get("/permissions/users");
+  if (res?.data?.success && Array.isArray(res?.data?.data)) {
+    return res.data.data;
+  }
+  return [];
+};
+
+/**
  * Update role-level permissions
  * Superadmin only
  * PUT /api/permissions/role/:roleName

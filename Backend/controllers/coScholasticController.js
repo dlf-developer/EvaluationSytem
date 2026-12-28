@@ -6,7 +6,13 @@ const User = require('../models/User');
 const sendEmail = require('../utils/emailService');
 const { formInitiatedEmail, formCompletedEmail, reminderEmail } = require('../utils/emailTemplates');
 const { recordAuditLog, calculateDiff } = require('../utils/auditLogger');
-const { escapeRegex, isValidObjectId, isObserverOrAdmin, hasParticipantAccess } = require('../utils/securityHelpers');
+const { escapeRegex, isValidObjectId, isObserverOrAdmin } = require('../utils/securityHelpers');
+const {
+    DOC_OWNER_FIELDS,
+    buildMongoScopeFilter,
+    hasRecordScopeAccess,
+    mergeMongoFilters,
+} = require('../utils/permissionScope');
 
 exports.createForm = async (req, res) => {
     const {
@@ -151,16 +157,19 @@ exports.editCoScholasticForm = async (req, res) => {
     const formId = req.params.id;
 
     try {
-        const user = await User.findById(userId, "-password -mobile -employeeId -customId");
-
-        const isObserverOrAdmin = user && (user.access === "Observer" || user.isDualRole || user.access === "SuperAdmin" || user.access === "Superadmin");
-        if (!isObserverOrAdmin) {
-            return res.status(403).json({ message: "You do not have permission to edit this form." });
-        }
-
         const form = await CoScholastic.findById(formId);
         if (!form) {
             return res.status(404).json({ message: "Form does not exist." });
+        }
+
+        const allowed = await hasRecordScopeAccess(
+            form,
+            req.permissionScope || "all",
+            req.user,
+            DOC_OWNER_FIELDS.coScholastic
+        );
+        if (!allowed) {
+            return res.status(403).json({ message: "You do not have permission to edit this form." });
         }
 
         const isDraftSave = isDraft === true;
@@ -250,7 +259,13 @@ exports.getSignleForm = async (req, res) => {
         if (!Form?._id) {
             return res.status(404).json({ message: "Form not found." });
         }
-        if (!hasParticipantAccess(Form, req.user, ['teacherID', 'createdBy', 'grenralDetails.NameoftheVisitingTeacher', 'grenralDetails.NameoftheTeacher'], true)) {
+        const allowed = await hasRecordScopeAccess(
+            Form,
+            req.permissionScope || "all",
+            req.user,
+            DOC_OWNER_FIELDS.coScholastic
+        );
+        if (!allowed) {
             return res.status(403).json({ message: "You do not have permission." });
         }
         res.status(200).send(Form)
@@ -542,7 +557,15 @@ exports.GetcreatedBy = async (req, res) => {
         return res.status(403).json({ message: "You do not have permission." });
     }
     try {
-        const result = await buildCoScholasticQueryAndPaginate(req, { createdBy: userId });
+        const scopeFilter = await buildMongoScopeFilter(
+            req.permissionScope || "own",
+            req.user,
+            DOC_OWNER_FIELDS.coScholastic
+        );
+        const result = await buildCoScholasticQueryAndPaginate(
+            req,
+            mergeMongoFilters({ createdBy: userId }, scopeFilter)
+        );
         res.status(200).json({ success: true, ...result });
     } catch (error) {
         console.error("Error in GetcreatedBy CoScholastic:", error);
@@ -556,9 +579,15 @@ exports.GetTeacherForm = async (req, res) => {
         return res.status(403).json({ message: "You do not have permission." });
     }
     try {
-        const result = await buildCoScholasticQueryAndPaginate(req, {
-            "grenralDetails.NameoftheVisitingTeacher": userId,
-        });
+        const scopeFilter = await buildMongoScopeFilter(
+            req.permissionScope || "own",
+            req.user,
+            DOC_OWNER_FIELDS.coScholastic
+        );
+        const result = await buildCoScholasticQueryAndPaginate(
+            req,
+            mergeMongoFilters({ "grenralDetails.NameoftheVisitingTeacher": userId }, scopeFilter)
+        );
         res.status(200).json({ success: true, ...result });
     } catch (error) {
         console.error("Error in GetTeacherForm CoScholastic:", error);
@@ -618,7 +647,12 @@ exports.getClassRoomForms = async (req, res) => {
         return res.status(403).json({ message: "You do not have permission." });
     }
     try {
-        const result = await buildCoScholasticQueryAndPaginate(req, {});
+        const scopeFilter = await buildMongoScopeFilter(
+            req.permissionScope || "all",
+            req.user,
+            DOC_OWNER_FIELDS.coScholastic
+        );
+        const result = await buildCoScholasticQueryAndPaginate(req, scopeFilter);
         res.status(200).json({ success: true, ...result });
     } catch (error) {
         console.error("Error in getClassRoomForms CoScholastic:", error);
@@ -696,6 +730,19 @@ exports.ReminderForm = async (req, res) => {
 exports.deleteForm = async (req, res) => {
     const formId = req.params.id;
     try {
+        const existingForm = await CoScholastic.findById(formId).lean();
+        if (!existingForm) {
+            return res.status(404).json({ message: "Form not found." });
+        }
+        const allowed = await hasRecordScopeAccess(
+            existingForm,
+            req.permissionScope || "all",
+            req.user,
+            DOC_OWNER_FIELDS.coScholastic
+        );
+        if (!allowed) {
+            return res.status(403).json({ success: false, code: "PERMISSION_DENIED", message: "You do not have permission scope to delete this form." });
+        }
         const deletedForm = await CoScholastic.findByIdAndDelete(formId);
         if (!deletedForm) {
             return res.status(404).json({ message: "Form not found." });

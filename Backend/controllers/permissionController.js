@@ -2,12 +2,15 @@ const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const AccessControl = require('../models/AccessControl');
 const User = require('../models/User');
-
-const LESSON_PLAN_ROLE_DEFAULTS = {
-  Superadmin: { canView: true, canCreate: true, canEdit: true, canDelete: true, canExport: true },
-  Observer:   { canView: true, canCreate: true, canEdit: true, canDelete: false, canExport: true },
-  Teacher:    { canView: true, canCreate: true, canEdit: true, canDelete: false, canExport: false },
-};
+const { recordAuditLog, calculateDiff } = require('../utils/auditLogger');
+const {
+  DOCUMENT_KEYS,
+  normalizeDocKey,
+  normalizeDocPermission,
+  sanitizeUserOverrideDocs,
+  toPlainObject,
+  resolveUserPermissionsBundle,
+} = require('../utils/permissionScope');
 
 function getConfiguredAdminPin() {
   if (process.env.ADMIN_SECRET_PIN) {
@@ -49,7 +52,7 @@ exports.verifyAdminPin = async (req, res) => {
     }
 
     const { pin } = req.body || {};
-    if (!pin || typeof pin !== 'string' && typeof pin !== 'number') {
+    if (!pin || (typeof pin !== 'string' && typeof pin !== 'number')) {
       return res.status(400).json({ success: false, message: 'PIN is required.' });
     }
 
@@ -82,69 +85,23 @@ exports.verifyAdminPin = async (req, res) => {
 
 /**
  * Get effective permissions for the authenticated user
- * Resolves role defaults + per-user overrides
+ * Resolves active-role defaults (for dual-role OT switching) + per-user overrides
  * GET /api/permissions/my-permissions
  */
 exports.getMyPermissions = async (req, res) => {
   try {
-    const userId = req.user?.id || req.user?._id;
-    const roleName = req.user?.access || 'Teacher';
-
-    // 1. Fetch role defaults
-    const roleConfig = await AccessControl.findOne({ targetType: 'role', roleName });
-
-    // 2. Fetch user override (if any)
-    const userOverride = userId
-      ? await AccessControl.findOne({ targetType: 'user', userId })
-      : null;
-
-    // Convert Maps/Objects into plain JSON objects
-    const roleTabs = roleConfig?.tabs instanceof Map
-      ? Object.fromEntries(roleConfig.tabs)
-      : (roleConfig?.tabs || {});
-
-    const roleDocs = roleConfig?.documents instanceof Map
-      ? Object.fromEntries(roleConfig.documents)
-      : (roleConfig?.documents || {});
-
-    const userTabs = userOverride?.tabs instanceof Map
-      ? Object.fromEntries(userOverride.tabs)
-      : (userOverride?.tabs || {});
-
-    const userDocs = userOverride?.documents instanceof Map
-      ? Object.fromEntries(userOverride.documents)
-      : (userOverride?.documents || {});
-
-    // Deep merge: user override takes precedence over role defaults
-    const effectiveTabs = { ...roleTabs, ...userTabs };
-    if (effectiveTabs['/lesson-plans'] === undefined) {
-      effectiveTabs['/lesson-plans'] = true;
-    }
-
-    const effectiveDocs = {};
-    const allDocKeys = new Set([...Object.keys(roleDocs), ...Object.keys(userDocs)]);
-
-    for (const docKey of allDocKeys) {
-      effectiveDocs[docKey] = {
-        canView:   userDocs[docKey]?.canView   !== undefined ? userDocs[docKey].canView   : Boolean(roleDocs[docKey]?.canView),
-        canCreate: userDocs[docKey]?.canCreate !== undefined ? userDocs[docKey].canCreate : Boolean(roleDocs[docKey]?.canCreate),
-        canEdit:   userDocs[docKey]?.canEdit   !== undefined ? userDocs[docKey].canEdit   : Boolean(roleDocs[docKey]?.canEdit),
-        canDelete: userDocs[docKey]?.canDelete !== undefined ? userDocs[docKey].canDelete : Boolean(roleDocs[docKey]?.canDelete),
-        canExport: userDocs[docKey]?.canExport !== undefined ? userDocs[docKey].canExport : Boolean(roleDocs[docKey]?.canExport),
-      };
-    }
-
-    if (!effectiveDocs.lessonPlans && LESSON_PLAN_ROLE_DEFAULTS[roleName]) {
-      effectiveDocs.lessonPlans = LESSON_PLAN_ROLE_DEFAULTS[roleName];
-    }
+    const bundle = await resolveUserPermissionsBundle(req.user);
 
     return res.status(200).json({
       success: true,
       data: {
-        role: roleName,
-        tabs: effectiveTabs,
-        documents: effectiveDocs,
-        hasCustomOverrides: Boolean(userOverride),
+        role: bundle.effectiveRole,
+        baseRole: bundle.baseRole,
+        isDualRole: bundle.isDualRole,
+        tabs: bundle.tabs,
+        documents: bundle.documents,
+        roleDefaults: bundle.roleDefaults,
+        hasCustomOverrides: bundle.hasCustomOverrides,
       },
     });
   } catch (error) {
@@ -167,36 +124,62 @@ exports.getPermissionsMatrix = async (req, res) => {
       });
     }
 
-    // Fetch all role configurations
-    const roleConfigs = await AccessControl.find({ targetType: 'role' });
-    const rolesMap = {};
-
+    const roleConfigs = await AccessControl.find({ targetType: 'role' }).lean();
+    const roleConfigMap = {};
     for (const rc of roleConfigs) {
-      const tabs = rc.tabs instanceof Map ? Object.fromEntries(rc.tabs) : rc.tabs || {};
-      const documents = rc.documents instanceof Map ? Object.fromEntries(rc.documents) : rc.documents || {};
+      roleConfigMap[rc.roleName] = rc;
+    }
+
+    const rolesMap = {};
+    for (const roleName of ['Superadmin', 'Observer', 'Teacher']) {
+      const rc = roleConfigMap[roleName];
+      const tabs = toPlainObject(rc?.tabs);
       if (tabs['/lesson-plans'] === undefined) {
         tabs['/lesson-plans'] = true;
       }
-      if (!documents.lessonPlans && LESSON_PLAN_ROLE_DEFAULTS[rc.roleName]) {
-        documents.lessonPlans = LESSON_PLAN_ROLE_DEFAULTS[rc.roleName];
+
+      const rawDocs = toPlainObject(rc?.documents);
+      const normalizedDocs = {};
+      const allDocKeys = new Set([...DOCUMENT_KEYS, ...Object.keys(rawDocs)]);
+
+      for (const rawKey of allDocKeys) {
+        const docKey = normalizeDocKey(rawKey);
+        normalizedDocs[docKey] = normalizeDocPermission(
+          rawDocs[docKey] || rawDocs[rawKey] || {},
+          roleName,
+          docKey
+        );
       }
-      rolesMap[rc.roleName] = { tabs, documents };
+
+      rolesMap[roleName] = { tabs, documents: normalizedDocs };
     }
 
-    // Fetch all user overrides with populated user info
     const userOverrides = await AccessControl.find({ targetType: 'user' })
-      .populate('userId', 'name email employeeId access designation')
+      .populate('userId', 'name email employeeId access isDualRole designation')
       .lean();
 
     const formattedUserOverrides = userOverrides
-      .filter((uo) => uo.userId) // filter out deleted users
-      .map((uo) => ({
-        _id: uo._id,
-        user: uo.userId,
-        tabs: uo.tabs || {},
-        documents: uo.documents || {},
-        updatedAt: uo.updatedAt,
-      }));
+      .filter((uo) => uo.userId)
+      .map((uo) => {
+        const baseRole =
+          uo.userId.access === 'OT'
+            ? 'Observer'
+            : uo.userId.access || 'Teacher';
+        const rawDocs = toPlainObject(uo.documents);
+        const sanitizedDocs = sanitizeUserOverrideDocs(
+          rawDocs,
+          rolesMap[baseRole]?.documents || {},
+          baseRole
+        );
+
+        return {
+          _id: uo._id,
+          user: uo.userId,
+          tabs: toPlainObject(uo.tabs),
+          documents: sanitizedDocs,
+          updatedAt: uo.updatedAt,
+        };
+      });
 
     return res.status(200).json({
       success: true,
@@ -212,7 +195,36 @@ exports.getPermissionsMatrix = async (req, res) => {
 };
 
 /**
- * Update role-level permissions
+ * List active users for Individual User Overrides selector
+ * Superadmin only
+ * GET /api/permissions/users
+ */
+exports.listPermissionUsers = async (req, res) => {
+  try {
+    if (req.user?.access !== 'Superadmin') {
+      return res.status(403).json({
+        success: false,
+        message: 'Access denied: Superadmin privileges required.',
+      });
+    }
+
+    const users = await User.find({ isActive: { $ne: false } })
+      .select('name email employeeId access isDualRole designation')
+      .sort({ name: 1 })
+      .lean();
+
+    return res.status(200).json({
+      success: true,
+      data: users,
+    });
+  } catch (error) {
+    console.error('[listPermissionUsers] Error:', error.message);
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/**
+ * Update role-level permissions (enforcing consistency guardrails + audit trail)
  * Superadmin only
  * PUT /api/permissions/role/:roleName
  */
@@ -230,7 +242,20 @@ exports.updateRolePermissions = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Invalid role specified.' });
     }
 
-    const { tabs, documents } = req.body;
+    const existing = await AccessControl.findOne({ targetType: 'role', roleName }).lean();
+    const { tabs, documents } = req.body || {};
+    const rawDocs = documents || {};
+    const normalizedDocs = {};
+    const allDocKeys = new Set([...DOCUMENT_KEYS, ...Object.keys(rawDocs)]);
+
+    for (const rawKey of allDocKeys) {
+      const docKey = normalizeDocKey(rawKey);
+      normalizedDocs[docKey] = normalizeDocPermission(
+        rawDocs[docKey] || rawDocs[rawKey] || {},
+        roleName,
+        docKey
+      );
+    }
 
     const updated = await AccessControl.findOneAndUpdate(
       { targetType: 'role', roleName },
@@ -239,12 +264,30 @@ exports.updateRolePermissions = async (req, res) => {
           targetType: 'role',
           roleName,
           tabs: tabs || {},
-          documents: documents || {},
+          documents: normalizedDocs,
           updatedBy: req.user.id,
         },
       },
       { upsert: true, new: true }
-    );
+    ).lean();
+
+    const oldDocs = toPlainObject(existing?.documents);
+    const changes = calculateDiff(oldDocs, normalizedDocs, []);
+    const oldTabs = toPlainObject(existing?.tabs);
+    const tabDiffs = calculateDiff(oldTabs, tabs || {}, []).map((d) => ({
+      field: `tab:${d.field}`,
+      oldValue: d.oldValue,
+      newValue: d.newValue,
+    }));
+
+    recordAuditLog({
+      req,
+      action: 'UPDATE',
+      module: 'Permissions',
+      targetId: `role:${roleName}`,
+      details: `Updated role permission scopes & tabs for ${roleName}`,
+      changes: [...changes, ...tabDiffs],
+    });
 
     return res.status(200).json({
       success: true,
@@ -258,7 +301,7 @@ exports.updateRolePermissions = async (req, res) => {
 };
 
 /**
- * Update or create user-level custom override
+ * Update or create user-level custom override (with guardrails + audit trail)
  * Superadmin only
  * PUT /api/permissions/user/:userId
  */
@@ -272,12 +315,21 @@ exports.updateUserPermissions = async (req, res) => {
     }
 
     const { userId } = req.params;
-    const targetUser = await User.findById(userId);
+    const targetUser = await User.findById(userId).lean();
     if (!targetUser) {
       return res.status(404).json({ success: false, message: 'User not found.' });
     }
 
-    const { tabs, documents } = req.body;
+    const baseRole =
+      targetUser.access === 'OT' ? 'Observer' : targetUser.access || 'Teacher';
+    const [existingOverride, roleConfig] = await Promise.all([
+      AccessControl.findOne({ targetType: 'user', userId }).lean(),
+      AccessControl.findOne({ targetType: 'role', roleName: baseRole }).lean(),
+    ]);
+
+    const roleDocs = toPlainObject(roleConfig?.documents);
+    const { tabs, documents } = req.body || {};
+    const sanitizedDocs = sanitizeUserOverrideDocs(documents || {}, roleDocs, baseRole);
 
     const updated = await AccessControl.findOneAndUpdate(
       { targetType: 'user', userId },
@@ -286,12 +338,26 @@ exports.updateUserPermissions = async (req, res) => {
           targetType: 'user',
           userId,
           tabs: tabs || {},
-          documents: documents || {},
+          documents: sanitizedDocs,
           updatedBy: req.user.id,
         },
       },
       { upsert: true, new: true }
-    ).populate('userId', 'name email employeeId access designation');
+    )
+      .populate('userId', 'name email employeeId access isDualRole designation')
+      .lean();
+
+    const oldDocs = toPlainObject(existingOverride?.documents);
+    const changes = calculateDiff(oldDocs, sanitizedDocs, []);
+
+    recordAuditLog({
+      req,
+      action: 'UPDATE',
+      module: 'Permissions',
+      targetId: String(userId),
+      details: `Updated custom permission overrides for ${targetUser.name} (${baseRole})`,
+      changes,
+    });
 
     return res.status(200).json({
       success: true,
@@ -305,7 +371,7 @@ exports.updateUserPermissions = async (req, res) => {
 };
 
 /**
- * Reset user override back to role default
+ * Reset user override back to role default (with audit trail)
  * Superadmin only
  * DELETE /api/permissions/user/:userId
  */
@@ -319,7 +385,19 @@ exports.resetUserPermissions = async (req, res) => {
     }
 
     const { userId } = req.params;
-    await AccessControl.findOneAndDelete({ targetType: 'user', userId });
+    const targetUser = await User.findById(userId).select('name access').lean();
+    const deleted = await AccessControl.findOneAndDelete({ targetType: 'user', userId }).lean();
+
+    recordAuditLog({
+      req,
+      action: 'DELETE',
+      module: 'Permissions',
+      targetId: String(userId),
+      details: `Reset custom permissions override back to role defaults for ${targetUser?.name || userId}`,
+      changes: deleted
+        ? [{ field: 'customOverride', oldValue: 'Active', newValue: 'Reset to Role Default' }]
+        : [],
+    });
 
     return res.status(200).json({
       success: true,

@@ -4,8 +4,14 @@ const Form2 = require("../models/Form2");
 const Form3 = require("../models/Form3");
 const Weekly4Form = require("../models/Weekly4Form");
 const CoScholastic = require("../models/CoScholastic");
-const { pickAllowed, isValidObjectId, isSuperadmin, isObserverOrAdmin } = require("../utils/securityHelpers");
+const { pickAllowed, isValidObjectId } = require("../utils/securityHelpers");
 const { convertOfficeBufferToPdf } = require("../utils/lessonPlanPreview");
+const {
+    DOC_OWNER_FIELDS,
+    buildMongoScopeFilter,
+    hasRecordScopeAccess,
+    mergeMongoFilters,
+} = require("../utils/permissionScope");
 
 const WING_UPDATABLE_FIELDS = [
     "formName",
@@ -39,7 +45,13 @@ const createWingCoordinator = async (req, res) => {
 const getWingCoordinators = async (req, res) => {
     try {
         const queryFilter = req.sessionDateFilter ? { createdAt: req.sessionDateFilter } : {};
-        const filter = req.query.userId ? { userId: req.query.userId, ...queryFilter } : { ...queryFilter };
+        const baseFilter = req.query.userId ? { userId: req.query.userId, ...queryFilter } : { ...queryFilter };
+        const scopeFilter = await buildMongoScopeFilter(
+            req.permissionScope || "all",
+            req.user,
+            DOC_OWNER_FIELDS.wingCoordinator
+        );
+        const filter = mergeMongoFilters(baseFilter, scopeFilter);
         const wings = await WingCoordinator.find(filter).sort({ createdAt: -1 });
         res.status(200).json({ success: true, data: wings });
     } catch (error) {
@@ -113,6 +125,16 @@ const getSingleWingCoordinatorById = async (req, res) => {
             .lean();
         if (!wing) return res.status(404).json({ success: false, message: 'WingCoordinator not found' });
 
+        const allowed = await hasRecordScopeAccess(
+            wing,
+            req.permissionScope || "all",
+            req.user,
+            DOC_OWNER_FIELDS.wingCoordinator
+        );
+        if (!allowed) {
+            return res.status(403).json({ success: false, code: 'PERMISSION_DENIED', message: 'You do not have permission scope to view this WingCoordinator report.' });
+        }
+
         const refreshed = await refreshWingFormsFromSources(wing);
         const enrichedWing = {
             ...wing,
@@ -130,7 +152,13 @@ const getSingleWingCoordinatorById = async (req, res) => {
 const getWingCoordinatorById = async (req, res) => {
     try {
         const queryFilter = req.sessionDateFilter ? { createdAt: req.sessionDateFilter } : {};
-        const wing = await WingCoordinator.find({userId:req.params.id, ...queryFilter}).sort({ createdAt: -1 }).populate("userId","-password -coordinator -designation -email -updatedAt -__v");
+        const scopeFilter = await buildMongoScopeFilter(
+            req.permissionScope || "all",
+            req.user,
+            DOC_OWNER_FIELDS.wingCoordinator
+        );
+        const filter = mergeMongoFilters({ userId: req.params.id, ...queryFilter }, scopeFilter);
+        const wing = await WingCoordinator.find(filter).sort({ createdAt: -1 }).populate("userId","-password -coordinator -designation -email -updatedAt -__v");
         if (!wing) return res.status(404).json({ success: false, message: 'WingCoordinator not found' });
 
         res.status(200).json({ success: true, data: wing });
@@ -151,8 +179,14 @@ const updateWingCoordinator = async (req, res) => {
         const existing = await WingCoordinator.findById(req.params.id);
         if (!existing) return res.status(404).json({ success: false, message: 'WingCoordinator not found' });
 
-        if (!isObserverOrAdmin(req.user) && String(existing.userId) !== String(req.user?.id)) {
-            return res.status(403).json({ success: false, message: 'Access denied.' });
+        const allowed = await hasRecordScopeAccess(
+            existing,
+            req.permissionScope || "all",
+            req.user,
+            DOC_OWNER_FIELDS.wingCoordinator
+        );
+        if (!allowed) {
+            return res.status(403).json({ success: false, code: 'PERMISSION_DENIED', message: 'You do not have permission scope to edit this WingCoordinator report.' });
         }
 
         const safeUpdate = pickAllowed(req.body, WING_UPDATABLE_FIELDS);
@@ -173,8 +207,14 @@ const publishWingCoordinator = async (req, res) => {
         const existing = await WingCoordinator.findById(req.params.id);
         if (!existing) return res.status(404).json({ success: false, message: 'WingCoordinator not found' });
 
-        if (!isObserverOrAdmin(req.user) && String(existing.userId) !== String(req.user?.id)) {
-            return res.status(403).json({ success: false, message: 'Access denied.' });
+        const allowed = await hasRecordScopeAccess(
+            existing,
+            req.permissionScope || "all",
+            req.user,
+            DOC_OWNER_FIELDS.wingCoordinator
+        );
+        if (!allowed) {
+            return res.status(403).json({ success: false, code: 'PERMISSION_DENIED', message: 'You do not have permission scope to publish this WingCoordinator report.' });
         }
 
         const safeUpdate = pickAllowed(req.body, WING_UPDATABLE_FIELDS);
@@ -191,6 +231,16 @@ const syncWingCoordinator = async (req, res) => {
     try {
         const wing = await WingCoordinator.findById(req.params.id);
         if (!wing) return res.status(404).json({ success: false, message: 'WingCoordinator not found' });
+
+        const allowed = await hasRecordScopeAccess(
+            wing,
+            req.permissionScope || "all",
+            req.user,
+            DOC_OWNER_FIELDS.wingCoordinator
+        );
+        if (!allowed) {
+            return res.status(403).json({ success: false, code: 'PERMISSION_DENIED', message: 'You do not have permission scope to sync this WingCoordinator report.' });
+        }
 
         const { form1, form2, form3, form4, form5 } = await refreshWingFormsFromSources(wing);
 
@@ -215,9 +265,20 @@ const syncWingCoordinator = async (req, res) => {
 // Delete a WingCoordinator entry
 const deleteWingCoordinator = async (req, res) => {
     try {
-        const deletedWing = await WingCoordinator.findByIdAndDelete(req.params.id);
+        const existing = await WingCoordinator.findById(req.params.id).lean();
+        if (!existing) return res.status(404).json({ success: false, message: 'WingCoordinator not found' });
 
-        if (!deletedWing) return res.status(404).json({ success: false, message: 'WingCoordinator not found' });
+        const allowed = await hasRecordScopeAccess(
+            existing,
+            req.permissionScope || "all",
+            req.user,
+            DOC_OWNER_FIELDS.wingCoordinator
+        );
+        if (!allowed) {
+            return res.status(403).json({ success: false, code: 'PERMISSION_DENIED', message: 'You do not have permission scope to delete this WingCoordinator report.' });
+        }
+
+        await WingCoordinator.findByIdAndDelete(req.params.id);
 
         res.status(200).json({ success: true, message: 'WingCoordinator deleted successfully' });
     } catch (error) {

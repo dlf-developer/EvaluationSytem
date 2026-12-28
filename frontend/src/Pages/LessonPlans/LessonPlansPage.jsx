@@ -98,13 +98,14 @@ function LessonPlansPage() {
     () => readStoredFilters(filterStorageKey),
     [filterStorageKey]
   );
-  const { canPerform } = usePermissions();
+  const { canPerform, getScope, canPerformOnRecord } = usePermissions();
 
   const canViewPlans = canPerform("lessonPlans", "canView");
   const canCreatePlan = canPerform("lessonPlans", "canCreate");
   const canEditAnyOrOwn = canPerform("lessonPlans", "canEdit");
   const canDeletePlan = canPerform("lessonPlans", "canDelete");
   const canExportCsv = canPerform("lessonPlans", "canExport");
+  const canCommentAny = canPerform("lessonPlans", "canComment");
 
   const isApprovalsView = view === "approvals" && isSuperadmin;
   const isMonitoringView = view === "monitoring" && isSuperadmin;
@@ -591,12 +592,30 @@ function LessonPlansPage() {
     navigate("/lesson-plans/upload");
   };
 
-  const canUserEditPlan = (plan) => {
-    if (!plan || !canEditAnyOrOwn) return false;
-    const isOwner =
-      String(plan.createdBy?._id || plan.createdBy) === String(currentUserId || "");
-    return isSuperadmin || isOwner;
+  const checkScopedRecordPermission = (action, plan, legacyFallbackFn) => {
+    if (!plan) return false;
+    if (typeof getScope === "function" && typeof canPerformOnRecord === "function") {
+      return canPerformOnRecord("lessonPlans", action, plan);
+    }
+    return legacyFallbackFn(plan);
   };
+
+  const canUserEditPlan = (plan) =>
+    checkScopedRecordPermission("canEdit", plan, (p) => {
+      if (!canEditAnyOrOwn) return false;
+      const isOwner =
+        String(p.createdBy?._id || p.createdBy) === String(currentUserId || "");
+      return isSuperadmin || isOwner;
+    });
+
+  const canUserDeletePlan = (plan) =>
+    checkScopedRecordPermission("canDelete", plan, () => canDeletePlan);
+
+  const canUserDownloadPlan = (plan) =>
+    checkScopedRecordPermission("canExport", plan, () => canViewPlans);
+
+  const canUserCommentPlan = (plan) =>
+    checkScopedRecordPermission("canComment", plan, () => canViewPlans);
 
   // Build Per-Class Subject Cards view model dynamically from ClassDetails + plans
   // Every class renders ONLY its own configured subjects (zero "Not in class curriculum" cards).
@@ -860,6 +879,9 @@ function LessonPlansPage() {
             currentUserId={currentUserId}
             isSuperadmin={isSuperadmin}
             canEditCheck={canEditAnyOrOwn}
+            canEditPlanCheck={canUserEditPlan}
+            canDownloadPlanCheck={canUserDownloadPlan}
+            canCommentPlanCheck={canUserCommentPlan}
             onSubmit={handleCreateSubmit}
             onViewPlan={(p) => {
               setPreviewCommentsOpen(false);
@@ -1236,7 +1258,9 @@ function LessonPlansPage() {
           setPreviewCommentsOpen(false);
         }}
         canEdit={canUserEditPlan(previewPlan)}
-        canDelete={canDeletePlan}
+        canDelete={canUserDeletePlan(previewPlan)}
+        canDownload={canUserDownloadPlan(previewPlan)}
+        canComment={canUserCommentPlan(previewPlan)}
         classDetails={scopedClassDetails}
         onEdit={(planToEdit) => setEditingPlan(planToEdit)}
         onDelete={handleDeletePlan}
