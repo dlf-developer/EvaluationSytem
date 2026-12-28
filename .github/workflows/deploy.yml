@@ -1,0 +1,281 @@
+name: CI/CD Production Deploy
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Environment to deploy"
+        required: true
+        default: "all"
+        type: choice
+        options:
+          - all
+          - dlps
+          - dlws
+
+concurrency:
+  group: production-main-deploy
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify Backend & Frontend
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: |
+            frontend/package-lock.json
+            Backend/package-lock.json
+
+      - name: Backend syntax and permission scope checks
+        run: |
+          for f in Backend/app.js Backend/server.js Backend/models/*.js Backend/middleware/*.js Backend/utils/*.js Backend/controllers/*.js Backend/routes/*.js; do
+            node -c "$f"
+          done
+          node -e '
+            const assert = require("assert");
+            const ps = require("./Backend/utils/permissionScope");
+            assert.strictEqual(ps.DOCUMENT_KEYS.length, 12);
+            const audit = ps.normalizeDocPermission({ canView: true, viewScope: "own", canEdit: true, editScope: "all" }, "Teacher", "auditLogs");
+            assert.strictEqual(audit.editScope, "none");
+            assert.strictEqual(audit.deleteScope, "none");
+            const lp = ps.normalizeDocPermission({ viewScope: "own", exportScope: "all", commentScope: "role" }, "Teacher", "lessonPlans");
+            assert.strictEqual(lp.exportScope, "own");
+            assert.strictEqual(lp.commentScope, "own");
+            assert.strictEqual(ps.getEffectivePermissionRole({ access: "OT", activeRole: "Teacher" }), "Teacher");
+            console.log("Backend scope checks passed");
+          '
+
+      - name: Install frontend dependencies
+        run: npm ci --prefix frontend --legacy-peer-deps
+
+      - name: Run frontend Jest test suite
+        run: CI=true npm test --prefix frontend -- --watchAll=false --watchman=false --silent
+
+  deploy-dlps:
+    name: Deploy DLPS (Production)
+    needs: verify
+    if: ${{ github.event_name == 'push' || inputs.target == 'all' || inputs.target == 'dlps' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: |
+            frontend/package-lock.json
+            Backend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci --prefix frontend --legacy-peer-deps
+
+      - name: Build DLPS frontend
+        run: |
+          cat <<'EOF' > frontend/.env.dlps
+          REACT_APP_EMAIL=evaluation@dlps.co.in
+          REACT_APP_API_URL=https://evaluationapi.dlps.co.in/api
+          REACT_APP_SCHOOL=DLPS
+          EOF
+          CI=false npm run build:dlps --prefix frontend
+          rm -f frontend/.env.dlps
+
+      - name: Package DLPS frontend and backend bundles
+        run: |
+          tar -czf /tmp/dlps-frontend.tar.gz -C frontend/build .
+          tar -czf /tmp/dlps-backend.tar.gz -C Backend \
+            app.js server.js package.json package-lock.json \
+            config controllers middleware models routes scripts utils
+
+      - name: Configure SSH
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts
+
+      - name: Upload and deploy DLPS to server
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+        run: |
+          scp -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes \
+            /tmp/dlps-frontend.tar.gz /tmp/dlps-backend.tar.gz \
+            "$DEPLOY_USER@$DEPLOY_HOST:/tmp/"
+
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes "$DEPLOY_USER@$DEPLOY_HOST" 'bash -s' <<'REMOTE_EOF'
+            set -euo pipefail
+            export PATH="/www/server/nodejs/v22.13.0/bin:$PATH"
+
+            FRONTEND_PATH="/www/wwwroot/frontend"
+            BACKEND_PATH="/www/wwwroot/backend"
+
+            if [ ! -f "$BACKEND_PATH/.env" ]; then
+              echo "Missing $BACKEND_PATH/.env on server; aborting deploy." >&2
+              exit 1
+            fi
+
+            # Update DLPS frontend atomically while keeping webroot clean
+            cd "$FRONTEND_PATH"
+            rm -rf build_new
+            mkdir -p build_new
+            tar -xzf /tmp/dlps-frontend.tar.gz -C build_new
+            rm -rf build
+            mv build_new build
+            cp -r build/* .
+            rm -f /tmp/dlps-frontend.tar.gz
+            chown -R www:www build static index.html asset-manifest.json 2>/dev/null || true
+
+            if [ -f /www/server/nodejs/vhost/pids/Frontend.pid ]; then
+              kill -9 "$(cat /www/server/nodejs/vhost/pids/Frontend.pid)" 2>/dev/null || true
+            fi
+            fuser -k 3010/tcp 2>/dev/null || true
+            sleep 1
+            bash /www/server/nodejs/vhost/scripts/Frontend.sh < /dev/null
+
+            # Update DLPS backend code (preserves .env and uploads/)
+            cd "$BACKEND_PATH"
+            tar -xzf /tmp/dlps-backend.tar.gz -C "$BACKEND_PATH"
+            rm -f /tmp/dlps-backend.tar.gz
+            mkdir -p uploads/lesson-plans
+            npm install --omit=dev
+            chown -R www:www app.js server.js package.json package-lock.json config controllers middleware models routes scripts utils uploads 2>/dev/null || true
+
+            if [ -f /www/server/nodejs/vhost/pids/backend.pid ]; then
+              kill -9 "$(cat /www/server/nodejs/vhost/pids/backend.pid)" 2>/dev/null || true
+            fi
+            fuser -k 8000/tcp 2>/dev/null || true
+            sleep 1
+            bash /www/server/nodejs/vhost/scripts/backend.sh < /dev/null
+
+            sleep 3
+            kill -0 "$(cat /www/server/nodejs/vhost/pids/Frontend.pid)"
+            kill -0 "$(cat /www/server/nodejs/vhost/pids/backend.pid)"
+            curl -fsS -o /dev/null http://127.0.0.1:3010/
+            echo "DLPS deployment healthy (frontend :3010, backend :8000)"
+          REMOTE_EOF
+
+  deploy-dlws:
+    name: Deploy DLWS (Production)
+    needs: [verify, deploy-dlps]
+    if: ${{ !cancelled() && needs.verify.result == 'success' && (github.event_name == 'push' || inputs.target == 'all' || inputs.target == 'dlws') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: |
+            frontend/package-lock.json
+            Backend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci --prefix frontend --legacy-peer-deps
+
+      - name: Build DLWS frontend
+        run: |
+          cat <<'EOF' > frontend/.env.dlws
+          REACT_APP_EMAIL=evaluation@dlps.co.in
+          REACT_APP_API_URL=https://api.dlws.edu.in/api
+          REACT_APP_SCHOOL=DLWS
+          EOF
+          CI=false npm run build:dlws --prefix frontend
+          rm -f frontend/.env.dlws
+
+      - name: Package DLWS frontend and backend bundles
+        run: |
+          tar -czf /tmp/dlws-frontend.tar.gz -C frontend/build .
+          tar -czf /tmp/dlws-backend.tar.gz -C Backend \
+            app.js server.js package.json package-lock.json \
+            config controllers middleware models routes scripts utils
+
+      - name: Configure SSH
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts
+
+      - name: Upload and deploy DLWS to server
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+        run: |
+          scp -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes \
+            /tmp/dlws-frontend.tar.gz /tmp/dlws-backend.tar.gz \
+            "$DEPLOY_USER@$DEPLOY_HOST:/tmp/"
+
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes "$DEPLOY_USER@$DEPLOY_HOST" 'bash -s' <<'REMOTE_EOF'
+            set -euo pipefail
+            export PATH="/www/server/nodejs/v22.13.0/bin:$PATH"
+
+            FRONTEND_PATH="/www/wwwroot/evaluation.dlws.edu.in"
+            BACKEND_PATH="/www/wwwroot/api.dlws"
+
+            if [ ! -f "$BACKEND_PATH/.env" ]; then
+              echo "Missing $BACKEND_PATH/.env on server; aborting deploy." >&2
+              exit 1
+            fi
+
+            # Update DLWS frontend atomically
+            cd "$FRONTEND_PATH"
+            rm -rf build_new
+            mkdir -p build_new
+            tar -xzf /tmp/dlws-frontend.tar.gz -C build_new
+            rm -rf build
+            mv build_new build
+            cp -r build/* .
+            rm -f /tmp/dlws-frontend.tar.gz
+            chown -R www:www build static index.html asset-manifest.json 2>/dev/null || true
+
+            if [ -f /www/server/nodejs/vhost/pids/evaluation2.pid ]; then
+              kill -9 "$(cat /www/server/nodejs/vhost/pids/evaluation2.pid)" 2>/dev/null || true
+            fi
+            fuser -k 3011/tcp 2>/dev/null || true
+            sleep 1
+            bash /www/server/nodejs/vhost/scripts/evaluation2.sh < /dev/null
+
+            # Update DLWS backend code (preserves .env and uploads/)
+            cd "$BACKEND_PATH"
+            tar -xzf /tmp/dlws-backend.tar.gz -C "$BACKEND_PATH"
+            rm -f /tmp/dlws-backend.tar.gz
+            mkdir -p uploads/lesson-plans
+            npm install --omit=dev
+            chown -R www:www app.js server.js package.json package-lock.json config controllers middleware models routes scripts utils uploads 2>/dev/null || true
+
+            if [ -f /www/server/nodejs/vhost/pids/DLWSBackend.pid ]; then
+              kill -9 "$(cat /www/server/nodejs/vhost/pids/DLWSBackend.pid)" 2>/dev/null || true
+            fi
+            fuser -k 5010/tcp 2>/dev/null || true
+            sleep 1
+            bash /www/server/nodejs/vhost/scripts/DLWSBackend.sh < /dev/null
+
+            sleep 3
+            kill -0 "$(cat /www/server/nodejs/vhost/pids/evaluation2.pid)"
+            kill -0 "$(cat /www/server/nodejs/vhost/pids/DLWSBackend.pid)"
+            curl -fsS -o /dev/null http://127.0.0.1:3011/
+            echo "DLWS deployment healthy (frontend :3011, backend :5010)"
+          REMOTE_EOF
