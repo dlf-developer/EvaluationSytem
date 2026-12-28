@@ -37,6 +37,9 @@ jobs:
             frontend/package-lock.json
             Backend/package-lock.json
 
+      - name: Install backend dependencies
+        run: npm install --prefix Backend --omit=dev --no-audit --no-fund
+
       - name: Backend syntax and permission scope checks
         run: |
           for f in Backend/app.js Backend/server.js Backend/models/*.js Backend/middleware/*.js Backend/utils/*.js Backend/controllers/*.js Backend/routes/*.js; do
