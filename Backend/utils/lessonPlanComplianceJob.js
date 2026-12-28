@@ -6,6 +6,7 @@ const sendEmail = require('./emailService');
 const { lessonPlanLowComplianceWarningEmail } = require('./emailTemplates');
 const { createNotification } = require('../config/notify');
 const { recordAuditLog } = require('./auditLogger');
+const { getSystemSettings } = require('./systemSettings');
 
 const DEFAULT_THRESHOLD = 80;
 
@@ -135,8 +136,13 @@ async function evaluateLessonPlanCompliance({
   subject,
   complianceStatus,
   search,
-  threshold = DEFAULT_THRESHOLD,
+  threshold: thresholdOverride,
 } = {}) {
+  const settings = await getSystemSettings();
+  const threshold =
+    thresholdOverride !== undefined && thresholdOverride !== null
+      ? thresholdOverride
+      : settings.lessonPlanComplianceThreshold;
   const weeks = resolveTargetWeeks({ weekKey, weeksCount, endWeekKey });
   const weekKeys = weeks.map((w) => w.weekKey);
 
@@ -407,6 +413,7 @@ async function evaluateLessonPlanCompliance({
 
   return {
     threshold,
+    warningNotificationsEnabled: settings.lessonPlanWarningEnabled,
     weeks: weeks.map((w) => ({
       weekKey: w.weekKey,
       weekNumber: w.weekNumber,
@@ -440,8 +447,30 @@ async function dispatchComplianceWarningEmails({
   trigger = 'admin_manual',
   req = null,
   sentByUserId = null,
-  threshold = DEFAULT_THRESHOLD,
+  threshold: thresholdOverride,
 } = {}) {
+  const settings = await getSystemSettings();
+  const threshold =
+    thresholdOverride !== undefined && thresholdOverride !== null
+      ? thresholdOverride
+      : settings.lessonPlanComplianceThreshold;
+
+  if (!settings.lessonPlanWarningEnabled) {
+    const fallbackWeek = buildWeekDescriptor(
+      weekKey ? new Date(`${weekKey}T00:00:00`) : new Date()
+    );
+    return {
+      disabledByConfig: true,
+      warningNotificationsEnabled: false,
+      weekKey: fallbackWeek.weekKey,
+      weekLabel: fallbackWeek.label,
+      threshold,
+      totalCandidates: 0,
+      sentCount: 0,
+      results: [],
+    };
+  }
+
   const report = await evaluateLessonPlanCompliance({
     weekKey,
     weeksCount,
@@ -590,6 +619,11 @@ function startLessonPlanComplianceScheduler() {
   const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000; // every 6 hours
   const runScheduledCheck = async () => {
     try {
+      const settings = await getSystemSettings();
+      if (!settings.lessonPlanWarningEnabled) {
+        return;
+      }
+
       const now = new Date();
       const day = now.getDay(); // 0=Sun, 5=Fri, 6=Sat, 1=Mon
       const hour = now.getHours();

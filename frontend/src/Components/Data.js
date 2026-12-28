@@ -13,6 +13,7 @@ import {
   BarChartOutlined,
   RiseOutlined,
   LockOutlined,
+  SettingOutlined,
 } from "./UI/Icons";
 import { isLocalDev } from "../Utils/env";
 import { getAllTimes, getUserId } from "../Utils/auth";
@@ -101,6 +102,12 @@ export const Menu = {
       name: "Permissions & Access",
       route: "/permissions",
       icon: <LockOutlined />,
+    },
+    {
+      name: "Admin Settings",
+      route: "/admin-settings",
+      icon: <SettingOutlined />,
+      alwaysLive: true,
     },
     { label: "Resources" },
     {

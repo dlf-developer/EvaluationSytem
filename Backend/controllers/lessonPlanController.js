@@ -16,6 +16,7 @@ const {
   dispatchComplianceWarningEmails,
   buildWeekDescriptor,
 } = require('../utils/lessonPlanComplianceJob');
+const { getSystemSettings } = require('../utils/systemSettings');
 const {
   LESSON_PLAN_UPLOAD_DIR,
   removeUploadedFileFromDisk,
@@ -2002,25 +2003,31 @@ exports.getComplianceWarningEmailPreview = async (req, res) => {
       });
     }
 
+    const settings = await getSystemSettings();
+    const threshold = settings.lessonPlanComplianceThreshold;
     const weekDesc = buildWeekDescriptor(
       req.query.weekKey ? new Date(`${req.query.weekKey}T00:00:00`) : new Date()
     );
     const preview = lessonPlanLowComplianceWarningEmail({
       recipientName: req.query.teacherName || 'Ms. Sample Teacher',
       weekLabel: weekDesc.label,
-      complianceRate: Number(req.query.rate) || 60,
+      complianceRate: Number(req.query.rate) || Math.max(0, threshold - 20),
       uploadedCount: 3,
       expectedCount: 5,
       missingSlots: [
         { className: 'Class VIII', section: 'A', subject: 'Mathematics' },
         { className: 'Class VIII', section: 'B', subject: 'Science' },
       ],
-      threshold: 80,
+      threshold,
     });
 
     return res.status(200).json({
       success: true,
-      data: preview,
+      data: {
+        ...preview,
+        threshold,
+        warningNotificationsEnabled: settings.lessonPlanWarningEnabled,
+      },
     });
   } catch (error) {
     return res.status(500).json({
@@ -2044,6 +2051,15 @@ exports.sendComplianceWarningEmails = async (req, res) => {
       });
     }
 
+    const settings = await getSystemSettings();
+    if (!settings.lessonPlanWarningEnabled) {
+      return res.status(400).json({
+        success: false,
+        disabledByConfig: true,
+        message: 'Lesson Plan warning notifications are currently turned off in Admin Settings.',
+      });
+    }
+
     const { weekKey, weeksCount, teacherIds } = req.body || {};
     const validTeacherIds = Array.isArray(teacherIds)
       ? teacherIds.filter((id) => isValidObjectId(id))
@@ -2056,14 +2072,17 @@ exports.sendComplianceWarningEmails = async (req, res) => {
       trigger: 'admin_manual',
       req,
       sentByUserId: req.user.id || req.user._id,
+      threshold: settings.lessonPlanComplianceThreshold,
     });
+
+    const pct = result.threshold ?? settings.lessonPlanComplianceThreshold;
 
     return res.status(200).json({
       success: true,
       message:
         result.totalCandidates === 0
-          ? 'No teachers are currently below 80% for the selected week window.'
-          : `Processed ${result.totalCandidates} teacher(s) below 80%; delivered ${result.sentCount} warning email(s).`,
+          ? `No teachers are currently below ${pct}% for the selected week window.`
+          : `Processed ${result.totalCandidates} teacher(s) below ${pct}%; delivered ${result.sentCount} warning email(s).`,
       data: result,
     });
   } catch (error) {

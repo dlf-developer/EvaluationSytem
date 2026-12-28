@@ -66,6 +66,7 @@ import AuditLogs from "../Pages/Admin/AuditLogs";
 import ExecutiveAnalytics from "../Pages/Analytics/ExecutiveAnalytics";
 import TeacherPortfolio from "../Pages/Teachers/TeacherPortfolio";
 import PermissionsManagement from "../Pages/Admin/PermissionsManagement";
+import AdminSettings from "../Pages/Admin/AdminSettings";
 
 const role = getUserId()?.access;
 const isLoggedIn = getToken() !== null ? getToken() : null;
@@ -249,6 +250,7 @@ const protects = {
         { path: "/class-section", element: <ClassSectionPage /> },
         { path: "/audit-logs", element: <AuditLogs /> },
         { path: "/permissions", element: <PermissionsManagement /> },
+        { path: "/admin-settings", element: <AdminSettings /> },
         { path: "/analytics-insights", element: <ExecutiveAnalytics /> },
         { path: "/lesson-plans", element: <LessonPlansPage /> },
         { path: "/lesson-plans/:view", element: <LessonPlansPage /> },

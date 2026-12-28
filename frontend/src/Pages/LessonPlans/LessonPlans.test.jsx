@@ -219,6 +219,7 @@ describe("LessonPlansPage (Dynamic DB Matrix, Previews, and Permissions)", () =>
     });
     fetchLessonPlanMonitoringAnalyticsApi.mockResolvedValue({
       threshold: 80,
+      warningNotificationsEnabled: true,
       weeks: [{ weekKey: CURRENT_WEEK.weekKey, weekNumber: CURRENT_WEEK.weekNumber, label: CURRENT_WEEK.label, spanLabel: CURRENT_WEEK.spanLabel }],
       summary: {
         regularTeachers: 1,
@@ -837,6 +838,7 @@ describe("LessonPlansPage (Dynamic DB Matrix, Previews, and Permissions)", () =>
     });
     fetchLessonPlanMonitoringAnalyticsApi.mockResolvedValue({
       threshold: 80,
+      warningNotificationsEnabled: true,
       weeks: [
         {
           weekKey: CURRENT_WEEK.weekKey,
@@ -903,6 +905,66 @@ describe("LessonPlansPage (Dynamic DB Matrix, Previews, and Permissions)", () =>
     await waitFor(() => {
       expect(sendComplianceWarningEmailsApi).toHaveBeenCalled();
     });
+  });
+
+  test("Teacher Monitoring uses dynamic percentage threshold and pauses Notify buttons when warnings are off", async () => {
+    getUserId.mockReturnValue({ id: "admin-1", name: "Principal Admin", access: "Superadmin" });
+    usePermissions.mockReturnValue({
+      canPerform: () => true,
+    });
+    fetchLessonPlanMonitoringAnalyticsApi.mockResolvedValue({
+      threshold: 75,
+      warningNotificationsEnabled: false,
+      weeks: [
+        {
+          weekKey: CURRENT_WEEK.weekKey,
+          weekNumber: CURRENT_WEEK.weekNumber,
+          label: CURRENT_WEEK.label,
+          spanLabel: CURRENT_WEEK.spanLabel,
+        },
+      ],
+      summary: {
+        regularTeachers: 0,
+        monitoredTeachers: 1,
+        belowThresholdTeachers: 1,
+        overallComplianceRate: 50,
+        totalUploadedSlots: 1,
+        totalExpectedSlots: 2,
+        unassignedTeachers: 0,
+        alertsSentCount: 0,
+      },
+      teachers: [
+        {
+          teacher: {
+            _id: "teacher-1",
+            name: "Pooja Verma",
+            employeeId: "EMP101",
+            roleLabel: "Teacher",
+            teamLabel: "TGT Science",
+          },
+          activeSlotsCount: 2,
+          activeSlots: [],
+          expectedSlots: 2,
+          uploadedSlots: 1,
+          missedSlots: 1,
+          complianceRate: 50,
+          belowThreshold: true,
+          tier: "attention",
+          weeklyBreakdown: [],
+          missingDetails: [],
+          lastAlertSentAt: null,
+        },
+      ],
+    });
+
+    renderPage("/lesson-plans/monitoring");
+
+    await waitFor(() => {
+      expect(screen.getByText(/Warning Notifications Paused:/i)).toBeInTheDocument();
+      expect(screen.getByText("50% Behind (<75%)")).toBeInTheDocument();
+    });
+
+    expect(screen.getByRole("button", { name: /Notify Below 75% \(1\)/i })).toBeDisabled();
   });
 
   test("LessonPlanPreviewDrawer opens .doc/.docx as converted PDF iframe or visual docx-preview page viewer", async () => {

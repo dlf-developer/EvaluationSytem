@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   AlertTriangle,
+  BellOff,
   CheckCircle2,
   Clock,
   Mail,
@@ -8,6 +10,7 @@ import {
   RefreshCw,
   Search,
   Send,
+  Settings,
   Users,
 } from "lucide-react";
 import {
@@ -29,6 +32,7 @@ import {
 import { buildSelectableWeeks, buildWeekDescriptor, formatTimestampShort } from "./lessonPlanUtils";
 
 function LessonPlanMonitoringTab() {
+  const navigate = useNavigate();
   const currentWeek = useMemo(() => buildWeekDescriptor(new Date()), []);
   const selectableWeeks = useMemo(
     () => buildSelectableWeeks(currentWeek.weekStart, 10, 0),
@@ -134,7 +138,7 @@ function LessonPlanMonitoringTab() {
       const data = await previewComplianceWarningEmailApi({
         weekKey: selectedWeekKey,
         teacherName: sampleBehind?.teacher?.name || "Ms. Sample Teacher",
-        rate: sampleBehind?.complianceRate ?? 60,
+        rate: sampleBehind?.complianceRate ?? Math.max(0, threshold - 20),
       });
       setEmailPreviewData(data);
     } catch (err) {
@@ -182,6 +186,8 @@ function LessonPlanMonitoringTab() {
   const summary = report?.summary || {};
   const teachers = report?.teachers || [];
   const weeks = report?.weeks || [];
+  const threshold = Number(report?.threshold) || 80;
+  const warningNotificationsEnabled = Boolean(report?.warningNotificationsEnabled);
 
   const columns = [
     {
@@ -237,9 +243,9 @@ function LessonPlanMonitoringTab() {
         }
         const rate = row.complianceRate ?? 0;
         const barColor =
-          rate >= 80 ? "bg-emerald-600" : rate >= 50 ? "bg-amber-500" : "bg-rose-600";
+          rate >= threshold ? "bg-emerald-600" : rate >= 50 ? "bg-amber-500" : "bg-rose-600";
         const pillClass =
-          rate >= 80
+          rate >= threshold
             ? "bg-emerald-50 text-emerald-800 border-emerald-200"
             : rate >= 50
             ? "bg-amber-50 text-amber-800 border-amber-200"
@@ -248,7 +254,7 @@ function LessonPlanMonitoringTab() {
           <div className="min-w-[160px] space-y-1">
             <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
               <span className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border whitespace-nowrap ${pillClass}`}>
-                {rate}% {rate >= 80 ? "Regular" : "Behind (<80%)"}
+                {rate}% {rate >= threshold ? "Regular" : `Behind (<${threshold}%)`}
               </span>
               <span className="font-semibold text-[#2D2A26]">
                 {row.uploadedSlots}/{row.expectedSlots}
@@ -278,7 +284,7 @@ function LessonPlanMonitoringTab() {
                 </span>
               );
             }
-            const ok = w.rate >= 80;
+            const ok = w.rate >= threshold;
             return (
               <span
                 key={w.weekKey}
@@ -329,9 +335,14 @@ function LessonPlanMonitoringTab() {
             <Button
               size="small"
               loading={sendingTeacherId === String(row.teacher._id)}
-              disabled={sendingAll || Boolean(sendingTeacherId)}
+              disabled={!warningNotificationsEnabled || sendingAll || Boolean(sendingTeacherId)}
+              title={
+                !warningNotificationsEnabled
+                  ? "Warning notifications are turned off in Admin Settings"
+                  : `Send compliance warning (< ${threshold}%)`
+              }
               onClick={() => handleSendSingleWarning(String(row.teacher._id))}
-              className="border-amber-300 text-amber-800 hover:bg-amber-50"
+              className="border-amber-300 text-amber-800 hover:bg-amber-50 disabled:opacity-50"
             >
               <Send className="w-3 h-3" />
               Notify
@@ -356,7 +367,9 @@ function LessonPlanMonitoringTab() {
             </span>
           </div>
           <p className="text-xs text-[#5C5852] mt-0.5">
-            Track weekly uploads across approved Class, Section, and Subject combinations. Teachers below 80% automatically receive weekly warning emails.
+            {warningNotificationsEnabled
+              ? `Track weekly uploads across approved Class, Section, and Subject combinations. Teachers below ${threshold}% automatically receive weekly warning emails.`
+              : `Track weekly uploads against the ${threshold}% target. Weekly warning notifications are currently turned off in Admin Settings.`}
           </p>
         </div>
 
@@ -374,14 +387,24 @@ function LessonPlanMonitoringTab() {
             type="primary"
             size="small"
             loading={sendingAll}
-            disabled={sendingAll || Boolean(sendingTeacherId) || (summary.belowThresholdTeachers || 0) === 0}
+            disabled={
+              !warningNotificationsEnabled ||
+              sendingAll ||
+              Boolean(sendingTeacherId) ||
+              (summary.belowThresholdTeachers || 0) === 0
+            }
+            title={
+              !warningNotificationsEnabled
+                ? "Enable warning notifications in Admin Settings to dispatch warnings"
+                : undefined
+            }
             icon={<Mail className="w-3.5 h-3.5" />}
             onClick={handleSendAllWarnings}
-            className="whitespace-nowrap !transform-none bg-[#1a4d2e] text-white hover:bg-[#143d24]"
+            className="whitespace-nowrap !transform-none bg-[#1a4d2e] text-white hover:bg-[#143d24] disabled:opacity-50"
           >
             {sendingAll
               ? "Sending..."
-              : `Notify Below 80% (${summary.belowThresholdTeachers || 0})`}
+              : `Notify Below ${threshold}% (${summary.belowThresholdTeachers || 0})`}
           </Button>
           <Button
             size="small"
@@ -395,11 +418,34 @@ function LessonPlanMonitoringTab() {
         </div>
       </div>
 
+      {report && !warningNotificationsEnabled && (
+        <div className="bg-white rounded-2xl border border-stone-200 px-4 py-3 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 text-xs text-[#2D2A26]">
+            <span className="p-1.5 rounded-lg bg-stone-100 text-[#5C5852] shrink-0">
+              <BellOff className="w-4 h-4" />
+            </span>
+            <span>
+              <strong>Warning Notifications Paused:</strong> Teachers below {threshold}% will not receive automated or manual warning notifications right now.
+            </span>
+          </div>
+          <Button
+            size="small"
+            icon={<Settings className="w-3.5 h-3.5" />}
+            onClick={() => navigate("/admin-settings")}
+            className="border-stone-200 text-[#1a4d2e] whitespace-nowrap self-start sm:self-auto"
+          >
+            Admin Settings
+          </Button>
+        </div>
+      )}
+
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white rounded-2xl border border-stone-200 p-4 shadow-xs">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-[#5C5852]">Regular Teachers (&gt;=80%)</span>
+            <span className="text-xs font-semibold text-[#5C5852]">
+              Regular Teachers (&gt;={threshold}%)
+            </span>
             <span className="p-2 rounded-xl bg-emerald-50 text-emerald-700">
               <CheckCircle2 className="w-4 h-4" />
             </span>
@@ -415,7 +461,9 @@ function LessonPlanMonitoringTab() {
 
         <div className="bg-white rounded-2xl border border-stone-200 p-4 shadow-xs">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-[#5C5852]">Falling Behind (&lt;80%)</span>
+            <span className="text-xs font-semibold text-[#5C5852]">
+              Falling Behind (&lt;{threshold}%)
+            </span>
             <span className="p-2 rounded-xl bg-rose-50 text-rose-700">
               <AlertTriangle className="w-4 h-4" />
             </span>
@@ -527,9 +575,9 @@ function LessonPlanMonitoringTab() {
 
           <Select value={complianceFilter} onChange={setComplianceFilter} placeholder="Status">
             <Option value="all">All Compliance</Option>
-            <Option value="behind">Behind (&lt; 80%)</Option>
-            <Option value="regular">Regular (&gt;= 80%)</Option>
-            <Option value="attention">Needs Attention (50-79%)</Option>
+            <Option value="behind">Behind (&lt; {threshold}%)</Option>
+            <Option value="regular">Regular (&gt;= {threshold}%)</Option>
+            <Option value="attention">Needs Attention (50-{Math.max(50, threshold - 1)}%)</Option>
             <Option value="unassigned">Unassigned</Option>
           </Select>
         </div>
@@ -611,7 +659,7 @@ function LessonPlanMonitoringTab() {
       {/* Email Template Preview Modal */}
       <Modal
         open={Boolean(emailPreviewData)}
-        title="Weekly Compliance Warning Email Template (< 80%)"
+        title={`Weekly Compliance Warning Email Template (< ${threshold}%)`}
         onCancel={() => setEmailPreviewData(null)}
         footer={null}
         width={720}

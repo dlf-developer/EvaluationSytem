@@ -45,6 +45,7 @@ const analyticsRoutes = require('./routes/analyticsRoutes');
 const bestPracticeRoutes = require('./routes/bestPracticeRoutes');
 const permissionRoutes = require('./routes/permissionRoutes');
 const lessonPlanRoutes = require('./routes/lessonPlanRoutes');
+const settingsRoutes = require('./routes/settingsRoutes');
 
 const app = express();
 app.set('trust proxy', 1);
@@ -128,6 +129,7 @@ app.use('/api/analytics', analyticsRoutes);
 app.use('/api/best-practices', bestPracticeRoutes);
 app.use('/api/permissions', permissionRoutes);
 app.use('/api/lesson-plans', lessonPlanRoutes);
+app.use('/api/settings', settingsRoutes);
 
 app.get('/', (req, res) => {
     return res.json({ message: "hello" });

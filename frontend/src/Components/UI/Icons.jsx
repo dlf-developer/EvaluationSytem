@@ -70,6 +70,7 @@ export const SmileOutlined = createIcon(Lucide.Smile);
 export const BulbOutlined = createIcon(Lucide.Lightbulb);
 export const PrinterOutlined = createIcon(Lucide.Printer);
 export const FileDoneOutlined = createIcon(Lucide.FileCheck2);
+export const SettingOutlined = createIcon(Lucide.Settings);
 
 export default {
   AppstoreAddOutlined,
@@ -116,4 +117,5 @@ export default {
   CalendarOutlined,
   EyeOutlined,
   EyeInvisibleOutlined,
+  SettingOutlined,
 };
