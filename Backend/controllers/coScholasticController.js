@@ -220,10 +220,12 @@ exports.editCoScholasticForm = async (req, res) => {
         // Notify the teacher only if observer completed the form and it is NOT a draft
         const teacher = updatedForm?.grenralDetails?.NameoftheVisitingTeacher;
         if (!isDraftSave && UpdateValue.isObserverCompleted && teacher?.email) {
+            const actor = userId ? await User.findById(userId).select('name').lean() : null;
+            const completorName = actor?.name || req.user?.name || "Observer";
             const route = `co-scholastic/create/${formId}`;
             const emailData = formCompletedEmail({
                 recipientName: teacher.name,
-                completorName: user.name,
+                completorName,
                 formTitle: "Co-Scholastic Classroom Observation",
                 formRoute: route,
                 role: "Observer",

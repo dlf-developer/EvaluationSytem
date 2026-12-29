@@ -22,12 +22,14 @@ import { message, Modal } from "../../Components/UI";
 
 import SmartTable from "../../Components/SmartTable";
 import { UserRoleBadge, UserCell } from "../../Components/SmartTable/tableColumns";
+import { usePermissions } from "../../context/PermissionsContext";
 
 function WingCoordinator() {
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const id = getUserId()?.id;
   const { getWingFormlist, loading } = useSelector((s) => s?.user);
+  const { canPerform } = usePermissions();
   const [duplicatingId, setDuplicatingId] = useState(null);
 
   useEffect(() => {
@@ -317,7 +319,8 @@ function WingCoordinator() {
             >
               Duplicate
             </Button>
-            {(getUserId()?.access === UserRole[0] || getUserId()?.access === UserRole[1]) && (
+            {(getUserId()?.access === UserRole[0] || getUserId()?.access === UserRole[1]) &&
+              canPerform("wingCoordinator", "canDelete", record) && (
               <Button
                 size="md"
                 variant="outline"

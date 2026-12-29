@@ -7,7 +7,12 @@ const Notification = require("../models/notification");
 const ClassDetails = require("../models/ClassDetails");
 const activity = require("../models/Activity");
 const { recordAuditLog, calculateDiff } = require("../utils/auditLogger");
-const { escapeRegex, pickAllowed, isValidObjectId } = require("../utils/securityHelpers");
+const {
+  escapeRegex,
+  pickAllowed,
+  isValidObjectId,
+  isObserverOrAdmin,
+} = require("../utils/securityHelpers");
 const { mergeForm1Section } = require("../utils/formOneHelper");
 const {
   DOC_OWNER_FIELDS,

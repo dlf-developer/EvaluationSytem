@@ -62,6 +62,13 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci --prefix frontend --legacy-peer-deps
 
+      - name: Backend static undefined-variable checks
+        run: |
+          cd frontend
+          npx eslint --no-eslintrc --env node,es2022 --parser-options=ecmaVersion:2022 \
+            --rule '{"no-undef":"error","no-dupe-keys":"error","no-unreachable":"error"}' \
+            ../Backend/*.js ../Backend/controllers/*.js ../Backend/routes/*.js ../Backend/middleware/*.js ../Backend/utils/*.js ../Backend/models/*.js
+
       - name: Run frontend Jest test suite
         run: CI=true npm test --prefix frontend -- --watchAll=false --watchman=false --silent
 

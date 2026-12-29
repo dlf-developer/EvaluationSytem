@@ -26,12 +26,14 @@ import { message, Modal } from "../../Components/UI";
 
 import SmartTable from "../../Components/SmartTable";
 import { UserRoleBadge, UserCell } from "../../Components/SmartTable/tableColumns";
+import { usePermissions } from "../../context/PermissionsContext";
 
 function AccountabilityMechanism() {
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const id = getUserId()?.id;
   const { accountabilityList, loading } = useSelector((s) => s?.user);
+  const { canPerform } = usePermissions();
   const [duplicatingId, setDuplicatingId] = useState(null);
 
   useEffect(() => {
@@ -284,7 +286,8 @@ function AccountabilityMechanism() {
             >
               Duplicate
             </Button>
-            {(getUserId()?.access === UserRole[0] || getUserId()?.access === UserRole[1]) && (
+            {(getUserId()?.access === UserRole[0] || getUserId()?.access === UserRole[1]) &&
+              canPerform("accountability", "canDelete", record) && (
               <Button
                 size="md"
                 variant="outline"

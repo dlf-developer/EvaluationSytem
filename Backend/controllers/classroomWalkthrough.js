@@ -541,10 +541,12 @@ exports.editWalkthrouForm = async (req, res) => {
         const teacher = updatedForm?.grenralDetails?.NameoftheVisitingTeacher;
         const isFinalSubmit = req.body.isObserverCompleted === true && req.body.isDraft !== true;
         if (isFinalSubmit && teacher?.email) {
+            const actor = userId ? await User.findById(userId).select('name').lean() : null;
+            const completorName = actor?.name || req.user?.name || "Observer";
             const route = `classroom-walkthrough/create/${formId}`;
             const emailData = formCompletedEmail({
                 recipientName: teacher.name,
-                completorName: user.name,
+                completorName,
                 formTitle: "Classroom Walkthrough",
                 formRoute: route,
                 role: "Observer",
@@ -955,14 +957,13 @@ exports.duplicateWalkthroughForm = async (req, res) => {
             return res.status(404).json({ success: false, message: "Form not found." });
         }
 
-        if (
-            !hasParticipantAccess(
-                original,
-                req.user,
-                ["grenralDetails.NameoftheVisitingTeacher", "createdBy", "teacherID"],
-                true
-            )
-        ) {
+        const canDuplicate = await hasRecordScopeAccess(
+            original,
+            req.permissionScope || "all",
+            req.user,
+            DOC_OWNER_FIELDS.walkthrough
+        );
+        if (!canDuplicate) {
             return res.status(403).json({
                 success: false,
                 message: "You do not have access to duplicate this form.",
