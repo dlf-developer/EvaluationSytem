@@ -169,6 +169,7 @@ export const getFortnightlyColumns = ({
   filterOptions = {},
   currentUserRole,
   onDelete,
+  canDeleteRecord,
 }) => [
   {
     title: "Teacher",
@@ -351,7 +352,7 @@ export const getFortnightlyColumns = ({
       return (
         <Flex gap={2} align="center" flexWrap="nowrap">
           {renderAction()}
-          {currentUserRole === UserRole[1] && onDelete && (
+          {onDelete && (!canDeleteRecord || canDeleteRecord(record)) && (
             <Button
               size="sm"
               variant="outline"
@@ -378,6 +379,7 @@ export const getClassroomColumns = ({
   filterOptions = {},
   currentUserRole,
   onDelete,
+  canDeleteRecord,
   onDuplicate,
   duplicatingId,
 }) => [
@@ -628,7 +630,7 @@ export const getClassroomColumns = ({
       return (
         <Flex gap={2} align="center" flexWrap="nowrap">
           {renderAction()}
-          {currentUserRole === UserRole[1] && onDelete && (
+          {onDelete && (!canDeleteRecord || canDeleteRecord(record)) && (
             <Button
               size="sm"
               variant="outline"
@@ -655,6 +657,7 @@ export const getNotebookColumns = ({
   filterOptions = {},
   currentUserRole,
   onDelete,
+  canDeleteRecord,
   onComment,
   canComment = false,
 }) => {
@@ -1018,7 +1021,7 @@ export const getNotebookColumns = ({
       return (
         <Flex gap={2} align="center" flexWrap="nowrap">
           {renderAction()}
-          {currentUserRole === UserRole[1] && onDelete && (
+          {onDelete && (!canDeleteRecord || canDeleteRecord(record)) && (
             <Button
               size="sm"
               variant="outline"
@@ -1041,7 +1044,7 @@ export const getNotebookColumns = ({
 // ─────────────────────────────────────────────────────────────────────────────
 // 4. WEEKLY 4 FORM columns
 // ─────────────────────────────────────────────────────────────────────────────
-export const getWeeklyColumns = ({ data = [], currentUserRole, onDelete }) => [
+export const getWeeklyColumns = ({ data = [], currentUserRole, onDelete, canDeleteRecord }) => [
   {
     title: "Teacher Name",
     key: "teacherName",
@@ -1144,7 +1147,7 @@ export const getWeeklyColumns = ({ data = [], currentUserRole, onDelete }) => [
         {currentUserRole === UserRole[1] && !record?.isCompleted && (
           <Reminder id={record?._id} type="form4" size="sm" />
         )}
-        {(currentUserRole === UserRole[0] || currentUserRole === UserRole[1]) && onDelete && (
+        {onDelete && (!canDeleteRecord || canDeleteRecord(record)) && (
           <Button
             size="sm"
             variant="outline"
@@ -2463,6 +2466,7 @@ export const getCoScholasticColumns = ({
   filterOptions = {},
   currentUserRole,
   onDelete,
+  canDeleteRecord,
   viewOnly = false,
 }) => [
   {
@@ -2682,7 +2686,7 @@ export const getCoScholasticColumns = ({
       return (
         <Flex gap={2} align="center" flexWrap="nowrap">
           {renderAction()}
-          {!viewOnly && (currentUserRole === "Superadmin" || currentUserRole === "Observer") && onDelete && (
+          {!viewOnly && onDelete && (!canDeleteRecord || canDeleteRecord(record)) && (
             <Button
               size="sm"
               variant="outline"

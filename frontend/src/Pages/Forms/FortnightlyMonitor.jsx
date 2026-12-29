@@ -231,7 +231,7 @@ function FortnightlyMonitor() {
     }
   };
 
-  const { canPerform } = usePermissions();
+  const { canPerform, canPerformOnRecord } = usePermissions();
   const canDelete = canPerform("fortnightly", "canDelete");
 
   const columns = useMemo(() => {
@@ -239,6 +239,9 @@ function FortnightlyMonitor() {
       data: CombinedData,
       currentUserRole,
       onDelete: canDelete ? handleDeleteClick : null,
+      canDeleteRecord: (rec) =>
+        typeof canPerformOnRecord !== "function" ||
+        canPerformOnRecord("fortnightly", "canDelete", rec),
     });
     return baseCols.map((col) => {
       if (col.key === "className" && filterOptions?.classes?.length > 0) {
@@ -261,7 +264,7 @@ function FortnightlyMonitor() {
       }
       return col;
     });
-  }, [CombinedData, currentUserRole, filterOptions]);
+  }, [CombinedData, currentUserRole, filterOptions, canDelete, canPerformOnRecord]);
 
   const sortedData = useMemo(
     () =>

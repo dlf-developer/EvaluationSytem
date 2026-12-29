@@ -1,6 +1,22 @@
 import React, { useEffect, useMemo, useState, useCallback, useRef } from "react";
-import { Button, Box, Flex, Heading, Text, Stack } from "@chakra-ui/react";
-import { PlusCircleOutlined } from "../../Components/UI/Icons";
+import {
+  Button,
+  Box,
+  Flex,
+  Heading,
+  Text,
+  Stack,
+  Modal,
+  ModalOverlay,
+  ModalContent,
+  ModalHeader,
+  ModalFooter,
+  ModalBody,
+  ModalCloseButton,
+  useDisclosure,
+  useToast,
+} from "@chakra-ui/react";
+import { PlusCircleOutlined, DeleteFilled } from "../../Components/UI/Icons";
 import { useNavigate, useLocation, Link } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import { GetAllFormsForAdmin } from "../../redux/Form/fortnightlySlice";
@@ -10,6 +26,7 @@ import SmartTable from "../../Components/SmartTable";
 import { UserRoleBadge, UserCell } from "../../Components/SmartTable/tableColumns";
 import Reminder from "../../Components/Reminder";
 import { axiosInstanceToken } from "../../redux/instence";
+import { usePermissions } from "../../context/PermissionsContext";
 
 const Fortnightly = () => {
   const navigate = useNavigate();
@@ -29,6 +46,20 @@ const Fortnightly = () => {
   const [serverSort, setServerSort] = useState({ key: null, direction: null });
 
   const lastFetchedParamsRef = useRef("");
+  const { isOpen, onOpen, onClose } = useDisclosure();
+  const [deleteId, setDeleteId] = useState(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const toast = useToast();
+  const { canPerform, canPerformOnRecord } = usePermissions();
+  const canDelete = canPerform("fortnightly", "canDelete");
+
+  const handleDeleteClick = useCallback(
+    (id) => {
+      setDeleteId(id);
+      onOpen();
+    },
+    [onOpen]
+  );
 
   const fetchFortnightlyData = useCallback(
     (
@@ -97,6 +128,35 @@ const Fortnightly = () => {
     },
     [dispatch, page, pageSize, serverFilters, serverSort]
   );
+
+  const confirmDelete = async () => {
+    if (!deleteId || isDeleting) return;
+    setIsDeleting(true);
+    try {
+      await axiosInstanceToken.delete(`/form/fortnightly-monitor/delete/${deleteId}`);
+      toast({
+        title: "Form Deleted",
+        description: "The form has been successfully deleted.",
+        status: "success",
+        duration: 3000,
+        isClosable: true,
+      });
+      lastFetchedParamsRef.current = "";
+      fetchFortnightlyData(page, pageSize, serverFilters, serverSort);
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: error?.response?.data?.message || "Failed to delete the form.",
+        status: "error",
+        duration: 3000,
+        isClosable: true,
+      });
+    } finally {
+      setIsDeleting(false);
+      setDeleteId(null);
+      onClose();
+    }
+  };
 
   useEffect(() => {
     fetchFortnightlyData(page, pageSize, serverFilters, serverSort);
@@ -368,84 +428,109 @@ const Fortnightly = () => {
         title: "Action",
         key: "action",
         dataIndex: "action",
-        width: "180px",
+        width: "220px",
         render: (_, record) => {
           const { isTeacherComplete, isCoordinatorComplete, isObserverInitiation } = record;
+          const allowRowDelete =
+            canDelete &&
+            (typeof canPerformOnRecord !== "function" ||
+              canPerformOnRecord("fortnightly", "canDelete", record));
 
-          if (isTeacherComplete && isCoordinatorComplete) {
-            return (
-              <Flex gap={1}>
-                <Link to={`/fortnightly-monitor/report/${record._id}`}>
-                  <button className="text-nowrap px-3 py-1 bg-blue-50 text-blue-600 hover:bg-blue-100 rounded-md text-sm font-medium transition-colors">
-                    View Report
+          const renderPrimary = () => {
+            if (isTeacherComplete && isCoordinatorComplete) {
+              return (
+                <>
+                  <Link to={`/fortnightly-monitor/report/${record._id}`}>
+                    <button className="text-nowrap px-3 py-1 bg-blue-50 text-blue-600 hover:bg-blue-100 rounded-md text-sm font-medium transition-colors">
+                      View Report
+                    </button>
+                  </Link>
+                  <Link to={`/fortnightly-monitor/edit/${record._id}`}>
+                    <button className="text-nowrap px-3 py-1 bg-red-50 text-red-600 hover:bg-red-100 rounded-md text-sm font-medium transition-colors">
+                      Edit
+                    </button>
+                  </Link>
+                </>
+              );
+            }
+            if (
+              currentUserRole === UserRole[1] &&
+              !isTeacherComplete &&
+              !isCoordinatorComplete &&
+              !isObserverInitiation
+            ) {
+              return <Reminder id={record?._id} />;
+            }
+            if (
+              currentUserRole === UserRole[2] &&
+              !isTeacherComplete &&
+              !isCoordinatorComplete &&
+              isObserverInitiation
+            ) {
+              return (
+                <Link to={`/fortnightly-monitor/create/${record._id}`}>
+                  <button className="text-nowrap px-3 py-1 text-blue-600 hover:text-blue-900 rounded-md text-sm font-medium transition-colors">
+                    Continue Form
                   </button>
                 </Link>
-                <Link to={`/fortnightly-monitor/edit/${record._id}`}>
-                  <button className="text-nowrap px-3 py-1 bg-red-50 text-red-600 hover:bg-red-100 rounded-md text-sm font-medium transition-colors">
-                    Edit
+              );
+            }
+            if (currentUserRole === UserRole[2] && isTeacherComplete && !isCoordinatorComplete) {
+              return (
+                <>
+                  <Reminder id={record?._id} />
+                  <Link to={`/fortnightly-monitor/edit/${record._id}`}>
+                    <button className="text-nowrap px-3 py-1 bg-red-50 text-red-600 hover:bg-red-100 rounded-md text-sm font-medium transition-colors">
+                      Edit
+                    </button>
+                  </Link>
+                </>
+              );
+            }
+            if (
+              (currentUserRole === UserRole[1] || currentUserRole === UserRole[0]) &&
+              isTeacherComplete &&
+              !isCoordinatorComplete
+            ) {
+              return (
+                <Link to={`/fortnightly-monitor/create/${record._id}`}>
+                  <button className="text-nowrap px-3 py-1 text-blue-600 hover:text-blue-900 rounded-md text-sm font-medium transition-colors">
+                    Continue Form
                   </button>
                 </Link>
-              </Flex>
-            );
-          }
-          if (
-            currentUserRole === UserRole[1] &&
-            !isTeacherComplete &&
-            !isCoordinatorComplete &&
-            !isObserverInitiation
-          ) {
-            return <Reminder id={record?._id} />;
-          }
-          if (
-            currentUserRole === UserRole[2] &&
-            !isTeacherComplete &&
-            !isCoordinatorComplete &&
-            isObserverInitiation
-          ) {
-            return (
-              <Link to={`/fortnightly-monitor/create/${record._id}`}>
-                <button className="text-nowrap px-3 py-1 text-blue-600 hover:text-blue-900 rounded-md text-sm font-medium transition-colors">
-                  Continue Form
-                </button>
-              </Link>
-            );
-          }
-          if (currentUserRole === UserRole[2] && isTeacherComplete && !isCoordinatorComplete) {
-            return (
-              <Flex gap={1} align="center">
-                <Reminder id={record?._id} />
-                <Link to={`/fortnightly-monitor/edit/${record._id}`}>
-                  <button className="text-nowrap px-3 py-1 bg-red-50 text-red-600 hover:bg-red-100 rounded-md text-sm font-medium transition-colors">
-                    Edit
-                  </button>
-                </Link>
-              </Flex>
-            );
-          }
-          if (
-            (currentUserRole === UserRole[1] || currentUserRole === UserRole[0]) &&
-            isTeacherComplete &&
-            !isCoordinatorComplete
-          ) {
-            return (
-              <Link to={`/fortnightly-monitor/create/${record._id}`}>
-                <button className="text-nowrap px-3 py-1 text-blue-600 hover:text-blue-900 rounded-md text-sm font-medium transition-colors">
-                  Continue Form
-                </button>
-              </Link>
-            );
-          }
-          if (
-            (currentUserRole === UserRole[1] && !isTeacherComplete && isObserverInitiation) ||
-            (currentUserRole === UserRole[1] && !isTeacherComplete && isCoordinatorComplete)
-          ) {
-            return <Reminder id={record?._id} />;
-          }
-          return null;
+              );
+            }
+            if (
+              (currentUserRole === UserRole[1] && !isTeacherComplete && isObserverInitiation) ||
+              (currentUserRole === UserRole[1] && !isTeacherComplete && isCoordinatorComplete)
+            ) {
+              return <Reminder id={record?._id} />;
+            }
+            return null;
+          };
+
+          return (
+            <Flex gap={1.5} align="center" flexWrap="nowrap">
+              {renderPrimary()}
+              {allowRowDelete && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  colorScheme="red"
+                  px={2.5}
+                  flexShrink={0}
+                  onClick={() => handleDeleteClick(record._id)}
+                  title="Delete"
+                >
+                  <DeleteFilled />
+                </Button>
+              )}
+            </Flex>
+          );
         },
       },
     ],
-    [CombinedData, currentUserRole, filterOptions]
+    [CombinedData, currentUserRole, filterOptions, canDelete, canPerformOnRecord, handleDeleteClick]
   );
 
   // ── Sort: incomplete forms first ──────────────────────────────
@@ -523,6 +608,25 @@ const Fortnightly = () => {
         downloadable={true}
         downloadFileName="fortnightly_monitor"
       />
+
+      <Modal isOpen={isOpen} onClose={onClose} isCentered>
+        <ModalOverlay />
+        <ModalContent>
+          <ModalHeader>Confirm Deletion</ModalHeader>
+          <ModalCloseButton />
+          <ModalBody>
+            Are you sure you want to delete this form? This action cannot be undone.
+          </ModalBody>
+          <ModalFooter>
+            <Button variant="ghost" mr={3} onClick={onClose} isDisabled={isDeleting}>
+              Cancel
+            </Button>
+            <Button colorScheme="red" onClick={confirmDelete} isLoading={isDeleting}>
+              Delete
+            </Button>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
     </Box>
   );
 };

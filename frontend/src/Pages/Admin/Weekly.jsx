@@ -10,6 +10,7 @@ import SmartTable from "../../Components/SmartTable";
 import { getWeeklyColumns } from "../../Components/SmartTable/tableColumns";
 import { Modal, ModalOverlay, ModalContent, ModalHeader, ModalFooter, ModalBody, ModalCloseButton, useDisclosure, useToast } from "@chakra-ui/react";
 import { axiosInstanceToken } from "../../redux/instence";
+import { usePermissions } from "../../context/PermissionsContext";
 
 function Weekly() {
   const dispatch = useDispatch();
@@ -178,7 +179,8 @@ function Weekly() {
         duration: 3000,
         isClosable: true,
       });
-      fetchWeeklyData(page, pageSize, serverFilters);
+      lastFetchedParamsRef.current = "";
+      fetchWeeklyData(page, pageSize, serverFilters, serverSort);
     } catch (error) {
       toast({
         title: "Error",
@@ -194,9 +196,20 @@ function Weekly() {
     }
   };
 
+  const { canPerform, canPerformOnRecord } = usePermissions();
+  const canDelete = canPerform("weekly4", "canDelete");
+
   const columns = useMemo(
-    () => getWeeklyColumns({ data: tableData, currentUserRole, onDelete: handleDeleteClick }),
-    [tableData, currentUserRole]
+    () =>
+      getWeeklyColumns({
+        data: tableData,
+        currentUserRole,
+        onDelete: canDelete ? handleDeleteClick : null,
+        canDeleteRecord: (rec) =>
+          typeof canPerformOnRecord !== "function" ||
+          canPerformOnRecord("weekly4", "canDelete", rec),
+      }),
+    [tableData, currentUserRole, canDelete, canPerformOnRecord]
   );
 
   return (

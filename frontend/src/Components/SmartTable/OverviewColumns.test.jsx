@@ -3,6 +3,10 @@ import { render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { MemoryRouter } from "react-router-dom";
 import {
+  getFortnightlyColumns,
+  getClassroomColumns,
+  getNotebookColumns,
+  getWeeklyColumns,
   getReportForm1Columns,
   getReportForm2Columns,
   getReportForm3Columns,
@@ -145,5 +149,47 @@ describe("Overview report table columns (viewOnly)", () => {
     expect(screen.getByText("Continue Form")).toBeInTheDocument();
     expect(screen.getByText("Edit")).toBeInTheDocument();
     expect(screen.getByTitle("Delete")).toBeInTheDocument();
+  });
+
+  test("Main form tables (Fortnightly, Walkthrough, Notebook, Weekly4, Co-Scholastic) show Delete next to View Report for Superadmin & Observer when permitted", () => {
+    const completedRecord = {
+      _id: "rec-done",
+      isTeacherComplete: true,
+      isCoordinatorComplete: true,
+      isObserverInitiation: true,
+      isObserverComplete: true,
+      isReflation: true,
+      isTeacherCompletes: true,
+      isObserverCompleted: true,
+      isCompleted: true,
+    };
+
+    const builders = [
+      (role, onDelete, canDeleteRecord) =>
+        getFortnightlyColumns({ currentUserRole: role, onDelete, canDeleteRecord }),
+      (role, onDelete, canDeleteRecord) =>
+        getClassroomColumns({ currentUserRole: role, onDelete, canDeleteRecord }),
+      (role, onDelete, canDeleteRecord) =>
+        getNotebookColumns({ currentUserRole: role, onDelete, canDeleteRecord }),
+      (role, onDelete, canDeleteRecord) =>
+        getWeeklyColumns({ currentUserRole: role, onDelete, canDeleteRecord }),
+      (role, onDelete, canDeleteRecord) =>
+        getCoScholasticColumns({ currentUserRole: role, onDelete, canDeleteRecord, viewOnly: false }),
+    ];
+
+    ["Superadmin", "Observer"].forEach((role) => {
+      builders.forEach((buildCols) => {
+        const onDelete = jest.fn();
+        const { unmount } = renderActionCell(buildCols(role, onDelete), completedRecord);
+        expect(screen.getByText("View Report")).toBeInTheDocument();
+        expect(screen.getByTitle("Delete")).toBeInTheDocument();
+        unmount();
+
+        const denied = renderActionCell(buildCols(role, onDelete, () => false), completedRecord);
+        expect(screen.getByText("View Report")).toBeInTheDocument();
+        expect(screen.queryByTitle("Delete")).not.toBeInTheDocument();
+        denied.unmount();
+      });
+    });
   });
 });

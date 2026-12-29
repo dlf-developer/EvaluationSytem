@@ -259,7 +259,7 @@ function CoScholasticPage() {
     }
   };
 
-  const { canPerform } = usePermissions();
+  const { canPerform, canPerformOnRecord } = usePermissions();
   const canDelete = canPerform("coScholastic", "canDelete");
 
   const columns = useMemo(
@@ -269,8 +269,11 @@ function CoScholasticPage() {
         filterOptions,
         currentUserRole,
         onDelete: canDelete ? handleDeleteClick : null,
+        canDeleteRecord: (rec) =>
+          typeof canPerformOnRecord !== "function" ||
+          canPerformOnRecord("coScholastic", "canDelete", rec),
       }),
-    [GetForms, filterOptions, currentUserRole, canDelete]
+    [GetForms, filterOptions, currentUserRole, canDelete, canPerformOnRecord]
   );
 
   return (

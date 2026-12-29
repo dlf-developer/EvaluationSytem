@@ -289,7 +289,7 @@ function ClassroomWalkthrough() {
     }
   };
 
-  const { canPerform } = usePermissions();
+  const { canPerform, canPerformOnRecord } = usePermissions();
   const canDelete = canPerform("walkthrough", "canDelete");
 
   const columns = useMemo(() => {
@@ -297,6 +297,9 @@ function ClassroomWalkthrough() {
       data: GetForms || [],
       currentUserRole,
       onDelete: canDelete ? handleDeleteClick : null,
+      canDeleteRecord: (rec) =>
+        typeof canPerformOnRecord !== "function" ||
+        canPerformOnRecord("walkthrough", "canDelete", rec),
       onDuplicate: Role === UserRole[1] ? handleDuplicate : null,
       duplicatingId,
     });
@@ -321,7 +324,7 @@ function ClassroomWalkthrough() {
       }
       return col;
     });
-  }, [GetForms, currentUserRole, filterOptions, canDelete, handleDuplicate, duplicatingId]);
+  }, [GetForms, currentUserRole, filterOptions, canDelete, canPerformOnRecord, handleDuplicate, duplicatingId]);
 
   return (
     <Box p={{ base: 4, md: 8 }} minH="calc(100vh - 72px)">

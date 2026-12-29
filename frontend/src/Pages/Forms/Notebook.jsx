@@ -267,7 +267,7 @@ function Notebook() {
     }
   };
 
-  const { canPerform } = usePermissions();
+  const { canPerform, canPerformOnRecord } = usePermissions();
   const canDelete = canPerform("notebook", "canDelete");
   const canCreate = canPerform("notebook", "canCreate");
 
@@ -276,6 +276,9 @@ function Notebook() {
       data: CombinedData,
       currentUserRole,
       onDelete: canDelete ? handleDeleteClick : null,
+      canDeleteRecord: (rec) =>
+        typeof canPerformOnRecord !== "function" ||
+        canPerformOnRecord("notebook", "canDelete", rec),
     });
 
     return baseCols.map((col) => {
@@ -299,7 +302,7 @@ function Notebook() {
       }
       return col;
     });
-  }, [CombinedData, currentUserRole, filterOptions]);
+  }, [CombinedData, currentUserRole, filterOptions, canDelete, canPerformOnRecord]);
 
   return (
     <Box p={{ base: 4, md: 8 }} minH="calc(100vh - 72px)">

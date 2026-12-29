@@ -1,5 +1,20 @@
 import React, { useEffect, useMemo, useState, useCallback, useRef } from "react";
-import { Box, Flex, Heading, Text, Button, useToast } from "@chakra-ui/react";
+import {
+  Box,
+  Flex,
+  Heading,
+  Text,
+  Button,
+  useToast,
+  Modal,
+  ModalOverlay,
+  ModalContent,
+  ModalHeader,
+  ModalFooter,
+  ModalBody,
+  ModalCloseButton,
+  useDisclosure,
+} from "@chakra-ui/react";
 import { PlusCircleOutlined } from "../../Components/UI/Icons";
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
@@ -9,6 +24,7 @@ import { UserRole } from "../../config/config";
 import SmartTable from "../../Components/SmartTable";
 import { getNotebookColumns } from "../../Components/SmartTable/tableColumns";
 import { axiosInstanceToken } from "../../redux/instence";
+import { usePermissions } from "../../context/PermissionsContext";
 
 function NoteBook() {
   const navigate = useNavigate();
@@ -212,10 +228,57 @@ function NoteBook() {
     return [];
   }, [serverFilters]);
 
+  const { isOpen, onOpen, onClose } = useDisclosure();
+  const [deleteId, setDeleteId] = useState(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const { canPerform, canPerformOnRecord } = usePermissions();
+  const canDelete = canPerform("notebook", "canDelete");
+
+  const handleDeleteClick = useCallback(
+    (id) => {
+      setDeleteId(id);
+      onOpen();
+    },
+    [onOpen]
+  );
+
+  const confirmDelete = async () => {
+    if (!deleteId || isDeleting) return;
+    setIsDeleting(true);
+    try {
+      await axiosInstanceToken.delete(`/notebook-checking-proforma/delete/${deleteId}`);
+      toast({
+        title: "Form Deleted",
+        description: "The form has been successfully deleted.",
+        status: "success",
+        duration: 3000,
+        isClosable: true,
+      });
+      lastFetchedParamsRef.current = "";
+      fetchNotebookData(page, pageSize, serverFilters, serverSort);
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: error?.response?.data?.message || "Failed to delete the form.",
+        status: "error",
+        duration: 3000,
+        isClosable: true,
+      });
+    } finally {
+      setIsDeleting(false);
+      setDeleteId(null);
+      onClose();
+    }
+  };
+
   const columns = useMemo(() => {
     const baseCols = getNotebookColumns({
       data: GetForms2 || [],
       currentUserRole,
+      onDelete: canDelete ? handleDeleteClick : null,
+      canDeleteRecord: (rec) =>
+        typeof canPerformOnRecord !== "function" ||
+        canPerformOnRecord("notebook", "canDelete", rec),
     });
 
     // Enhance dropdown filters with all database options if available from server
@@ -240,7 +303,7 @@ function NoteBook() {
       }
       return col;
     });
-  }, [GetForms2, currentUserRole, filterOptions]);
+  }, [GetForms2, currentUserRole, filterOptions, canDelete, canPerformOnRecord, handleDeleteClick]);
 
   return (
     <Box p={{ base: 4, md: 8 }} minH="calc(100vh - 72px)">
@@ -287,6 +350,25 @@ function NoteBook() {
         downloadable={true}
         downloadFileName="notebook_checking_proforma"
       />
+
+      <Modal isOpen={isOpen} onClose={onClose} isCentered>
+        <ModalOverlay />
+        <ModalContent>
+          <ModalHeader>Confirm Deletion</ModalHeader>
+          <ModalCloseButton />
+          <ModalBody>
+            Are you sure you want to delete this form? This action cannot be undone.
+          </ModalBody>
+          <ModalFooter>
+            <Button variant="ghost" mr={3} onClick={onClose} isDisabled={isDeleting}>
+              Cancel
+            </Button>
+            <Button colorScheme="red" onClick={confirmDelete} isLoading={isDeleting}>
+              Delete
+            </Button>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
     </Box>
   );
 }

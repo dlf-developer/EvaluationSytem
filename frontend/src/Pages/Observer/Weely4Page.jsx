@@ -179,7 +179,7 @@ function Weely4Page() {
     });
   };
 
-  const { canPerform } = usePermissions();
+  const { canPerform, canPerformOnRecord } = usePermissions();
   const canDelete = canPerform("weekly", "canDelete");
 
   const columns = useMemo(
@@ -188,9 +188,12 @@ function Weely4Page() {
         data: CombinedData,
         currentUserRole,
         onDelete: canDelete ? handleDelete : null,
+        canDeleteRecord: (rec) =>
+          typeof canPerformOnRecord !== "function" ||
+          canPerformOnRecord("weekly4", "canDelete", rec),
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [CombinedData, currentUserRole, canDelete]
+    [CombinedData, currentUserRole, canDelete, canPerformOnRecord]
   );
 
   return (
