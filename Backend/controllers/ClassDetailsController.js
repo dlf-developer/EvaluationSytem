@@ -22,9 +22,7 @@ exports.createClassDetail = async (req, res) => {
 // Get all class details
 exports.getAllClassDetails = async (req, res) => {
     try {
-        const scope = req.permissionScope || 'all';
-        const scopeFilter = await buildMongoScopeFilter(scope, req.user, DOC_OWNER_FIELDS.classSection);
-        const classDetails = await ClassDetails.find(scopeFilter).sort({ createdAt: -1 });
+        const classDetails = await ClassDetails.find({}).sort({ createdAt: -1 });
         return res.status(200).send({ success: true, message: "Class Fetch successfully", classDetails });
     } catch (error) {
         return res.status(500).send({ success: false, message: "Something Went Wrong", error: error.message });
@@ -37,15 +35,6 @@ exports.getClassDetailById = async (req, res) => {
         const classDetail = await ClassDetails.findById(req.params.id);
         if (!classDetail) {
             return res.status(404).send();
-        }
-        const allowed = await hasRecordScopeAccess(
-            classDetail,
-            req.permissionScope || 'all',
-            req.user,
-            DOC_OWNER_FIELDS.classSection
-        );
-        if (!allowed) {
-            return res.status(403).send({ success: false, error: 'Access denied by permission scope.' });
         }
         return res.status(200).send(classDetail);
     } catch (error) {

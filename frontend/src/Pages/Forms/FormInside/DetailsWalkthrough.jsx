@@ -266,9 +266,12 @@ function DetailsWalkthrough() {
   const resetState = () => setSectionState([]);
 
   const SectionSubject = (value) => {
+    form.setFieldsValue({ Section: undefined, Subject: undefined });
     if (value) {
       const filtered = newData.filter((d) => d?._id === value || d?.className === value);
       setSectionState(filtered[0] || null);
+    } else {
+      setSectionState(null);
     }
     return [];
   };

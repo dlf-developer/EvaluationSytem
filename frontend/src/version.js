@@ -1,6 +1,6 @@
 // Auto-generated during build/deploy
 export const APP_VERSION = "1.0.4";
-export const BUILD_TIME = "28 Dec 2026, 9:12:51 pm";
+export const BUILD_TIME = "29 Dec 2026, 12:57:18 pm";
 
 export const logVersion = () => {
   const env = process.env.REACT_APP_API_URL?.includes("dlws")
