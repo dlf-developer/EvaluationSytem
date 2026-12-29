@@ -111,7 +111,16 @@ jobs:
           mkdir -p ~/.ssh
           printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts
+          for i in 1 2 3; do
+            if ssh-keyscan -T 15 -H "$DEPLOY_HOST" > ~/.ssh/known_hosts && [ -s ~/.ssh/known_hosts ]; then
+              break
+            fi
+            if [ "$i" -eq 3 ]; then
+              echo "ssh-keyscan failed after 3 attempts" >&2
+              exit 1
+            fi
+            sleep 3
+          done
 
       - name: Upload and deploy DLPS to server
         env:
@@ -220,7 +229,16 @@ jobs:
           mkdir -p ~/.ssh
           printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts
+          for i in 1 2 3; do
+            if ssh-keyscan -T 15 -H "$DEPLOY_HOST" > ~/.ssh/known_hosts && [ -s ~/.ssh/known_hosts ]; then
+              break
+            fi
+            if [ "$i" -eq 3 ]; then
+              echo "ssh-keyscan failed after 3 attempts" >&2
+              exit 1
+            fi
+            sleep 3
+          done
 
       - name: Upload and deploy DLWS to server
         env:
