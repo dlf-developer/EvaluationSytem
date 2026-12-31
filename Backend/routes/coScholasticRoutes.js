@@ -15,7 +15,7 @@ router.get('/teacherform', authMiddleware, checkPermission('coScholastic', 'canV
 router.get('/:id', authMiddleware, checkPermission('coScholastic', 'canView'), coScholasticController.getSignleForm);
 
 router.put('/:id', authMiddleware, checkPermission('coScholastic', 'canEdit'), coScholasticController.editCoScholasticForm);
-router.put('/teacher/:id', authMiddleware, checkPermission('coScholastic', 'canEdit'), coScholasticController.TeacherContinueForm);
+router.put('/teacher/:id', authMiddleware, checkPermission('coScholastic', 'canView'), coScholasticController.TeacherContinueForm);
 router.delete('/:id', authMiddleware, checkPermission('coScholastic', 'canDelete'), coScholasticController.deleteForm);
 
 module.exports = router;

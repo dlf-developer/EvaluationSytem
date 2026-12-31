@@ -1,5 +1,6 @@
 import { axiosInstanceToken } from "../instence";
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
+import { extractThunkError } from '../../Utils/extractThunkError';
 
 export const CreateWalkThrough = createAsyncThunk('CreateWalkThrough', async (payload) => {
   const response = await axiosInstanceToken.post(`classroom-walkthrough/create`, payload);
@@ -16,10 +17,17 @@ export const GetWalkThroughForm = createAsyncThunk('GetWalkThroughForm', async (
   return response.data;
 });
 
-export const TeacherWalkThroughComplete = createAsyncThunk('TeacherWalkThroughComplete', async (payload) => {
-  const response = await axiosInstanceToken.post(`classroom-walkthrough/teacher/${payload.id}`, payload.data);
-  return response.data;
-});
+export const TeacherWalkThroughComplete = createAsyncThunk(
+  'TeacherWalkThroughComplete',
+  async (payload, { rejectWithValue }) => {
+    try {
+      const response = await axiosInstanceToken.post(`classroom-walkthrough/teacher/${payload.id}`, payload.data);
+      return response.data;
+    } catch (err) {
+      return rejectWithValue(extractThunkError(err));
+    }
+  }
+);
 
 export const GetcreatedBy = createAsyncThunk('GetcreatedBy', async (params = {}) => {
   const response = await axiosInstanceToken.get(`classroom-walkthrough/get`, { params });

@@ -90,6 +90,7 @@ function TeacherWalkthrough() {
   }, [dispatch, FormId]);
 
   const handleSaveDraft = async () => {
+    if (isSavingDraft || isSubmitting) return;
     try {
       setIsSavingDraft(true);
       const values = form.getFieldsValue();
@@ -107,8 +108,10 @@ function TeacherWalkthrough() {
       };
 
       const res = await dispatch(TeacherWalkThroughComplete(payload));
-      if (res?.payload) {
+      if (res?.meta?.requestStatus === "fulfilled" && (res?.payload?.form || res?.payload?.message)) {
         message.success("Reflection draft saved successfully!");
+      } else {
+        message.error(res?.payload?.message || res?.error?.message || "Failed to save draft.");
       }
     } catch (e) {
       message.error("Failed to save draft.");
@@ -118,8 +121,17 @@ function TeacherWalkthrough() {
   };
 
   const handleSubmit = async () => {
+    if (isSubmitting || isSavingDraft) return;
+
+    let values;
     try {
-      const values = await form.validateFields();
+      values = await form.validateFields();
+    } catch {
+      message.error("Please answer both reflection questions before submitting.");
+      return;
+    }
+
+    try {
       setIsSubmitting(true);
 
       const feedbackList = (values.TeacherFeedback || []).map((item, idx) => ({
@@ -136,7 +148,7 @@ function TeacherWalkthrough() {
       };
 
       const response = await dispatch(TeacherWalkThroughComplete(payload));
-      if (response?.payload?.message || response?.payload?.form) {
+      if (response?.meta?.requestStatus === "fulfilled" && (response?.payload?.message || response?.payload?.form)) {
         message.success(response?.payload?.message || "Reflection submitted successfully!");
 
         const receiverId = formDataList?.createdBy?._id;
@@ -157,12 +169,12 @@ function TeacherWalkthrough() {
         dispatch(CreateActivityApi(activity));
         navigate(`/classroom-walkthrough/report/${FormId}`);
       } else {
-        message.error(response?.payload?.message || "Failed to submit reflection.");
+        setIsSubmitting(false);
+        message.error(response?.payload?.message || response?.error?.message || "Failed to submit reflection.");
       }
     } catch (err) {
-      message.error("Please answer both reflection questions before submitting.");
-    } finally {
       setIsSubmitting(false);
+      message.error("Failed to submit reflection. Please try again.");
     }
   };
 
@@ -426,6 +438,7 @@ function TeacherWalkthrough() {
                     size="large"
                     onClick={handleSaveDraft}
                     loading={isSavingDraft}
+                    disabled={isSavingDraft || isSubmitting}
                     style={{ borderRadius: "10px", fontWeight: 600 }}
                   >
                     Save Draft
@@ -435,6 +448,7 @@ function TeacherWalkthrough() {
                     size="large"
                     onClick={handleSubmit}
                     loading={isSubmitting}
+                    disabled={isSubmitting || isSavingDraft}
                     style={{
                       borderRadius: "10px",
                       background: "#1a4d2e",
@@ -443,7 +457,11 @@ function TeacherWalkthrough() {
                       boxShadow: "0 2px 8px rgba(26,77,46,0.25)",
                     }}
                   >
-                    {isCompleted ? "Update Reflection" : "Submit Reflection & Complete Form"}
+                    {isSubmitting
+                      ? "Submitting..."
+                      : isCompleted
+                      ? "Update Reflection"
+                      : "Submit Reflection & Complete Form"}
                   </Button>
                 </Flex>
               </Form>

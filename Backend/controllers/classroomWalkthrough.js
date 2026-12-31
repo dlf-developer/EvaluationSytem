@@ -12,6 +12,7 @@ const {
     DOC_OWNER_FIELDS,
     buildMongoScopeFilter,
     hasRecordScopeAccess,
+    hasReflectionAccess,
     mergeMongoFilters,
 } = require('../utils/permissionScope');
 
@@ -688,6 +689,10 @@ exports.TeacherContinueForm = async (req, res) => {
     const { TeacherFeedback, isTeacherCompletes } = req.body;
 
     try {
+        if (!isValidObjectId(FormID)) {
+            return res.status(404).json({ success: false, message: "Form not found." });
+        }
+
         // Fetch user details without sensitive fields
         const user = await User.findById(userId, "-password -mobile -employeeId -customId");
 
@@ -696,17 +701,20 @@ exports.TeacherContinueForm = async (req, res) => {
 
 
         if (!form) {
-            return res.status(404).json({ message: "Form not found." });
+            return res.status(404).json({ success: false, message: "Form not found." });
         }
 
-        const allowed = await hasRecordScopeAccess(
+        const allowed = await hasReflectionAccess(
             form,
-            req.permissionScope || "own",
-            req.user,
-            DOC_OWNER_FIELDS.walkthrough
+            req,
+            ['grenralDetails.NameoftheVisitingTeacher', 'teacherID', 'userId', 'createdBy']
         );
         if (!allowed) {
-            return res.status(403).json({ message: "You do not have permission to update this form." });
+            return res.status(403).json({
+                success: false,
+                code: "PERMISSION_DENIED",
+                message: "You do not have permission to submit reflection for this walkthrough form.",
+            });
         }
 
         // Update the form fields via findByIdAndUpdate to prevent Mongoose VersionError
@@ -717,7 +725,7 @@ exports.TeacherContinueForm = async (req, res) => {
         const updatedForm = await Form2.findByIdAndUpdate(FormID, { $set: updateFields }, { new: true });
 
         const route = `classroom-walkthrough/create/${FormID}`;
-        if (form.createdBy?.email) {
+        if (form.createdBy?.email && updateFields.isTeacherCompletes !== false) {
           const emailData = formCompletedEmail({
             recipientName: form.createdBy?.name || "Coordinator",
             completorName: form?.grenralDetails?.NameoftheVisitingTeacher?.name || user?.name || "Teacher",
@@ -729,11 +737,11 @@ exports.TeacherContinueForm = async (req, res) => {
         }
 
         // Send the response
-        res.status(200).json({ message: "Form Successfully Completed.", form: updatedForm });
+        res.status(200).json({ success: true, message: "Form Successfully Completed.", form: updatedForm });
 
     } catch (error) {
         console.error("Error in TeacherContinueForm:", error);
-        res.status(500).json({ message: "An error occurred while updating the form.", error });
+        res.status(500).json({ success: false, message: "An error occurred while updating the form.", error });
     }
 };
 

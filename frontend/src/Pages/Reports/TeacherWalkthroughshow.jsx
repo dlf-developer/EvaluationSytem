@@ -111,11 +111,11 @@ function TeacherWalkthroughshow() {
     };
 
     const response = await dispatch(TeacherWalkThroughComplete(payload));
-    if (response?.payload?.message) {
-      message.success(response?.payload?.message);
+    if (response?.meta?.requestStatus === "fulfilled" && (response?.payload?.message || response?.payload?.form)) {
+      message.success(response?.payload?.message || "Reflection submitted successfully!");
       navigate(`/classroom-walkthrough/report/${FormId}`);
     } else {
-      message.error(response?.payload?.message);
+      message.error(response?.payload?.message || response?.error?.message || "Failed to submit reflection.");
     }
   };
 

@@ -1,18 +1,8 @@
 import { axiosInstanceToken } from "../instence";
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
+import { extractThunkError } from '../../Utils/extractThunkError';
 
 const prefixURL = 'notebook-checking-proforma'
-
-const extractThunkError = (err) => {
-  const data = err?.response?.data;
-  if (data && typeof data === "object") {
-    return {
-      ...data,
-      message: data.message || data.error || err?.message || "Request failed.",
-    };
-  }
-  return { message: err?.message || "Request failed." };
-};
 
 export const CreateNoteBookForm = createAsyncThunk(
   'CreateNoteBookForm',

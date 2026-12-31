@@ -13,7 +13,7 @@ router.get('/get', authMiddleware, checkPermission('notebook', 'canView'), sessi
 router.get('/observer/get', authMiddleware, checkPermission('notebook', 'canView'), sessionMiddleware, GetObseverForm);
 router.put('/observer/edit/:id', authMiddleware, checkPermission('notebook', 'canEdit'), EditUpdateNotebook);
 router.get('/get-all', authMiddleware, checkPermission('notebook', 'canView'), sessionMiddleware, GetNootbookForms);
-router.put('/teacher/reflation/:id', authMiddleware, checkPermission('notebook', 'canEdit'), updateTeacherReflationFeedback);
+router.put('/teacher/reflation/:id', authMiddleware, checkPermission('notebook', 'canView'), updateTeacherReflationFeedback);
 router.post('/reminder/:id', authMiddleware, ReminderFormThree);
 router.delete('/delete/:id', authMiddleware, checkPermission('notebook', 'canDelete'), deleteFormThree);
 router.post('/comment/:id', authMiddleware, checkPermission('notebook', 'canComment'), addObserverComment);

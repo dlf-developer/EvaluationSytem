@@ -95,6 +95,7 @@ function NotebookComplete() {
   const { formDataList, isLoading } = useSelector((state) => state.notebook);
 
   const [inputValue, setInputValue] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
     if (Id) {
@@ -109,41 +110,49 @@ function NotebookComplete() {
   }, [formDataList]);
 
   const navigate = useNavigate();
-  const handleSubmit = () => {
-    if (Id && inputValue.trim()) {
-      dispatch(
+  const handleSubmit = async () => {
+    if (!Id || isSubmitting) return;
+    if (!inputValue.trim()) {
+      message.warning("Please enter your reflection before submitting.");
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const res = await dispatch(
         updateTeacherReflationFeedback({
           id: Id,
           data: { reflation: inputValue },
         }),
-      )
-        .then(async (res) => {
-          if (res?.payload?.success) {
-            const userInfo = res?.payload?.form?.grenralDetails;
-            const activity = {
-              observerMessage: `${getUserId()?.name} has completed the Notebook Checking Proforma Reflection Feedback For ${userInfo?.className} | ${userInfo?.Subject} | ${userInfo?.Section}.`,
-              teacherMessage: `You have completed the Notebook Checking Proforma Reflection Feedback For ${userInfo?.className} | ${userInfo?.Subject} | ${userInfo?.Section}.`,
-              route: `/notebook-checking-proforma/report/${res?.payload?.form?._id}`,
-              date: new Date(),
-              reciverId: userInfo?.NameofObserver,
-              senderId: getUserId()?.id,
-              fromNo: 3,
-              data: res?.payload?.form,
-            };
+      );
+      if (res?.meta?.requestStatus === "fulfilled" && res?.payload?.success) {
+        message.success(res?.payload?.message || "Reflection submitted successfully!");
+        const userInfo = res?.payload?.form?.grenralDetails;
+        const activity = {
+          observerMessage: `${getUserId()?.name} has completed the Notebook Checking Proforma Reflection Feedback For ${userInfo?.className} | ${userInfo?.Subject} | ${userInfo?.Section}.`,
+          teacherMessage: `You have completed the Notebook Checking Proforma Reflection Feedback For ${userInfo?.className} | ${userInfo?.Subject} | ${userInfo?.Section}.`,
+          route: `/notebook-checking-proforma/report/${res?.payload?.form?._id}`,
+          date: new Date(),
+          reciverId: userInfo?.NameofObserver,
+          senderId: getUserId()?.id,
+          fromNo: 3,
+          data: res?.payload?.form,
+        };
 
-            const activitiRecord = await dispatch(CreateActivityApi(activity));
-            if (!activitiRecord?.payload?.success) {
-              message.error("Error on Activity Record");
-            }
+        const activitiRecord = await dispatch(CreateActivityApi(activity));
+        if (!activitiRecord?.payload?.success) {
+          message.error("Error on Activity Record");
+        }
 
-            navigate(`/notebook-checking-proforma/report/${Id}`);
-          } else {
-            console.log("Unexpected response:", res);
-          }
-        })
-        .catch((error) => {
-          console.error("Error updating teacher Reflection feedback:", error);
-        });
+        navigate(`/notebook-checking-proforma/report/${Id}`);
+      } else {
+        setIsSubmitting(false);
+        message.error(res?.payload?.message || res?.error?.message || "Failed to submit reflection.");
+      }
+    } catch (error) {
+      console.error("Error updating teacher Reflection feedback:", error);
+      setIsSubmitting(false);
+      message.error("Failed to submit reflection. Please try again.");
     }
   };
 
@@ -475,13 +484,15 @@ function NotebookComplete() {
                 type="primary"
                 size="large"
                 onClick={handleSubmit}
+                loading={isSubmitting}
+                disabled={isSubmitting || !inputValue.trim()}
                 style={{
                   borderRadius: "8px",
                   minWidth: "150px",
                   background: "#1a4d2e",
                 }}
               >
-                Submit Reflection
+                {isSubmitting ? "Submitting..." : "Submit Reflection"}
               </Button>
             </Flex>
           </Box>

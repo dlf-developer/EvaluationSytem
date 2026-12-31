@@ -1,5 +1,6 @@
 import { axiosInstanceToken } from "../instence";
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
+import { extractThunkError } from '../../Utils/extractThunkError';
 
 export const CreateCoScholastic = createAsyncThunk('CreateCoScholastic', async (payload) => {
     const response = await axiosInstanceToken.post(`co-scholastic/create`, payload);
@@ -11,10 +12,17 @@ export const GetCoScholasticForm = createAsyncThunk('GetCoScholasticForm', async
     return response.data;
 });
 
-export const TeacherCoScholasticComplete = createAsyncThunk('TeacherCoScholasticComplete', async (payload) => {
-    const response = await axiosInstanceToken.put(`co-scholastic/teacher/${payload.id}`, payload.data);
-    return response.data;
-});
+export const TeacherCoScholasticComplete = createAsyncThunk(
+    'TeacherCoScholasticComplete',
+    async (payload, { rejectWithValue }) => {
+        try {
+            const response = await axiosInstanceToken.put(`co-scholastic/teacher/${payload.id}`, payload.data);
+            return response.data;
+        } catch (err) {
+            return rejectWithValue(extractThunkError(err));
+        }
+    }
+);
 
 export const GetcreatedByCoScholastic = createAsyncThunk('GetcreatedByCoScholastic', async (params = {}) => {
     const response = await axiosInstanceToken.get(`co-scholastic/myform`, { params });

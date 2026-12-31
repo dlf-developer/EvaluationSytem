@@ -12,6 +12,7 @@ const {
   DOC_OWNER_FIELDS,
   buildMongoScopeFilter,
   hasRecordScopeAccess,
+  hasReflectionAccess,
   mergeMongoFilters,
 } = require("../utils/permissionScope");
 
@@ -1148,6 +1149,19 @@ exports.updateTeacherReflationFeedback = async (req, res) => {
 
     if (!form) {
       return res.status(404).json({ message: "Form not found" });
+    }
+
+    const allowed = await hasReflectionAccess(form, req, [
+      "teacherID",
+      "createdBy",
+      "userId",
+    ]);
+    if (!allowed) {
+      return res.status(403).json({
+        success: false,
+        code: "PERMISSION_DENIED",
+        message: "You do not have permission to submit reflection for this notebook form.",
+      });
     }
 
     // Save the reflection first so it's never lost even if email fails

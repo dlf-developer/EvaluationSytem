@@ -9,7 +9,7 @@ router.post('/create', authMiddleware, checkPermission('walkthrough', 'canCreate
 router.post('/duplicate/:id', authMiddleware, checkPermission('walkthrough', 'canCreate'), duplicateWalkthroughForm);
 router.get('/get/:id', authMiddleware, checkPermission('walkthrough', 'canView'), getSignleForm);
 router.put('/edit/:id', authMiddleware, checkPermission('walkthrough', 'canEdit'), editWalkthrouForm);
-router.post('/teacher/:id', authMiddleware, checkPermission('walkthrough', 'canEdit'), TeacherContinueForm);
+router.post('/teacher/:id', authMiddleware, checkPermission('walkthrough', 'canView'), TeacherContinueForm);
 router.get('/get', authMiddleware, checkPermission('walkthrough', 'canView'), sessionMiddleware, GetcreatedBy);
 router.get('/teachers/get', authMiddleware, checkPermission('walkthrough', 'canView'), sessionMiddleware, GetTeacherForm);
 router.get('/teachers/get/all', authMiddleware, checkPermission('walkthrough', 'canView'), sessionMiddleware, getClassRoomForms);

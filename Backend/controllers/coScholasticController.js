@@ -11,6 +11,7 @@ const {
     DOC_OWNER_FIELDS,
     buildMongoScopeFilter,
     hasRecordScopeAccess,
+    hasReflectionAccess,
     mergeMongoFilters,
 } = require('../utils/permissionScope');
 
@@ -598,16 +599,12 @@ exports.GetTeacherForm = async (req, res) => {
 };
 
 exports.TeacherContinueForm = async (req, res) => {
-    const userId = req?.user?.id;
     const FormID = req?.params?.id;
     const { TeacherFeedback, isTeacherCompletes, isDraft, currentStep } = req.body;
 
     try {
-        const user = await User.findById(userId, "-password -mobile -employeeId -customId");
-
-        const isTeacherOrAdmin = user && (user.access === "Teacher" || user.isDualRole || user.access === "SuperAdmin" || user.access === "Superadmin");
-        if (!isTeacherOrAdmin) {
-            return res.status(403).json({ message: "You do not have permission to update this form." });
+        if (!isValidObjectId(FormID)) {
+            return res.status(404).json({ success: false, message: "Form not found." });
         }
 
         const form = await CoScholastic.findById(FormID)
@@ -615,31 +612,52 @@ exports.TeacherContinueForm = async (req, res) => {
             .populate('grenralDetails.NameoftheVisitingTeacher', "email name");
 
         if (!form) {
-            return res.status(404).json({ message: "Form not found." });
+            return res.status(404).json({ success: false, message: "Form not found." });
+        }
+
+        const allowed = await hasReflectionAccess(
+            form,
+            req,
+            ['grenralDetails.NameoftheVisitingTeacher', 'teacherID', 'userId', 'createdBy']
+        );
+        if (!allowed) {
+            return res.status(403).json({
+                success: false,
+                code: "PERMISSION_DENIED",
+                message: "You do not have permission to submit reflection for this co-scholastic form.",
+            });
         }
 
         const isDraftSave = isDraft === true;
-        if (TeacherFeedback) form.TeacherFeedback = TeacherFeedback;
+        if (TeacherFeedback !== undefined) form.TeacherFeedback = TeacherFeedback;
         form.isTeacherCompletes = isDraftSave ? false : (isTeacherCompletes ?? form.isTeacherCompletes);
         form.isDraft = isDraftSave;
         if (currentStep !== undefined) form.currentStep = currentStep;
+
+        await form.save();
 
         if (!isDraftSave && form.isTeacherCompletes && form.createdBy?.email) {
             const route = `co-scholastic/create/${FormID}`;
             const emailData = formCompletedEmail({
               recipientName: form.createdBy.name,
-              completorName: form?.grenralDetails?.NameoftheVisitingTeacher?.name,
+              completorName: form?.grenralDetails?.NameoftheVisitingTeacher?.name || req.user?.name || "Teacher",
               formTitle: "Co-Scholastic Classroom Observation",
               formRoute: route,
               role: "Teacher",
             });
-            await sendEmail(form.createdBy.email, emailData.subject, emailData.html);
+            sendEmail(form.createdBy.email, emailData.subject, emailData.html).catch((e) =>
+                console.error("Email error in CoScholastic TeacherContinueForm:", e)
+            );
         }
-        
-        await form.save();
-        res.status(200).json({ message: isDraftSave ? "Draft saved successfully." : "Form Successfully Completed.", form });
+
+        res.status(200).json({
+            success: true,
+            message: isDraftSave ? "Draft saved successfully." : "Form Successfully Completed.",
+            form,
+        });
     } catch (error) {
-        res.status(500).json({ message: "An error occurred while updating the form.", error });
+        console.error("Error in CoScholastic TeacherContinueForm:", error);
+        res.status(500).json({ success: false, message: "An error occurred while updating the form.", error });
     }
 };
 

@@ -557,6 +557,25 @@ async function hasRecordScopeAccess(record, scope, reqUser, ownerFields = ['crea
   return false;
 }
 
+/**
+ * Determine whether the current user can submit or update the Teacher Reflection
+ * portion of an observation document. Even when a user's viewScope is 'role' or 'all',
+ * reflection submission remains scoped to the assigned participant / record owner
+ * (unless Superadmin or explicitly granted editScope === 'all').
+ */
+async function hasReflectionAccess(record, req, participantFields = []) {
+  if (!record || !req?.user) return false;
+  if (
+    req.effectiveRole === 'Superadmin' ||
+    req.user?.access === 'Superadmin' ||
+    req.user?.access === 'SuperAdmin' ||
+    req.effectiveDocPermissions?.editScope === 'all'
+  ) {
+    return true;
+  }
+  return hasRecordScopeAccess(record, 'own', req.user, participantFields);
+}
+
 function mergeMongoFilters(...filters) {
   const nonEmpty = filters.filter(
     (f) => f && typeof f === 'object' && Object.keys(f).length > 0
@@ -588,6 +607,7 @@ module.exports = {
   getRoleMemberIds,
   buildMongoScopeFilter,
   hasRecordScopeAccess,
+  hasReflectionAccess,
   mergeMongoFilters,
   minScope,
   maxScope,
